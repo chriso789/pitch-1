@@ -427,6 +427,17 @@ Deno.serve(async (req) => {
         httpClient: Stripe.createFetchHttpClient(),
       });
 
+      // Each company is paid into its own connected Stripe account, never the platform's.
+      const { data: tenantStripe } = await supabase
+        .from('tenant_stripe_accounts')
+        .select('stripe_account_id, charges_enabled')
+        .eq('tenant_id', tokenRecord.tenant_id)
+        .maybeSingle();
+      if (!tenantStripe?.stripe_account_id || !tenantStripe.charges_enabled) {
+        throw new Error('Online card payments are not set up for this company yet. Please contact them to pay.');
+      }
+      const connectedAccount = tenantStripe.stripe_account_id as string;
+
       const projectName = tokenRecord.projects?.name || 'Project Payment';
       const contactEmail = tokenRecord.contacts?.email;
       const paymentAmount = amount || 0;
@@ -509,6 +520,8 @@ Deno.serve(async (req) => {
             quantity: 1,
           },
         ] as any,
+        on_behalf_of: connectedAccount,
+        transfer_data: { destination: connectedAccount },
         after_completion: {
           type: 'hosted_confirmation',
           hosted_confirmation: {
@@ -522,6 +535,7 @@ Deno.serve(async (req) => {
           source: 'customer_portal',
           invoice_id: payInvoice.id,
           pipeline_entry_id: projForBalance.pipeline_entry_id,
+          connected_account: connectedAccount,
         },
         payment_intent_data: {
           metadata: {

@@ -83,6 +83,24 @@ export const PublicPortalView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
+  const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
+
+  const payInvoice = async (invoiceId: string, balance: number) => {
+    if (!shareToken) return;
+    setPayingInvoiceId(invoiceId);
+    try {
+      const { data, error: payError } = await supabase.functions.invoke('customer-portal-access', {
+        body: { action: 'request_payment_link', token: shareToken, invoice_id: invoiceId, amount: balance },
+      });
+      if (payError || !data?.success || !data?.payment_link_url) {
+        throw new Error(data?.error || 'Online payment is not available right now. Please contact your contractor.');
+      }
+      window.location.assign(data.payment_link_url);
+    } catch (err: any) {
+      toast({ title: 'Payment unavailable', description: err?.message, variant: 'destructive' });
+      setPayingInvoiceId(null);
+    }
+  };
 
   // Real-time updates
   const { isConnected, lastUpdate } = usePortalRealtime({
@@ -392,6 +410,16 @@ export const PublicPortalView: React.FC = () => {
                           <p className="text-lg font-bold">${Number(inv.amount || 0).toLocaleString()}</p>
                           <p className="text-sm text-muted-foreground">Balance ${Number(inv.balance || 0).toLocaleString()}</p>
                           {inv.status && <Badge variant="outline">{inv.status}</Badge>}
+                          {Number(inv.balance || 0) > 0 && (
+                            <Button
+                              size="sm"
+                              className="mt-2 block ml-auto"
+                              disabled={payingInvoiceId !== null}
+                              onClick={() => payInvoice(inv.id, Number(inv.balance))}
+                            >
+                              {payingInvoiceId === inv.id ? 'Opening…' : `Pay $${Number(inv.balance).toLocaleString()}`}
+                            </Button>
+                          )}
                         </div>
                       </div>
                     ))}
