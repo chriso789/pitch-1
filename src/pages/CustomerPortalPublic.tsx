@@ -108,7 +108,7 @@ const CustomerPortalPublic: React.FC = () => {
       );
       if (payError) throw payError;
       if (!response.success) throw new Error(response.error);
-      window.open(response.payment_link_url, '_blank');
+      window.location.href = response.payment_link_url;
     } catch (err: any) {
       toast({ title: 'Error', description: err.message || 'Failed to create payment link', variant: 'destructive' });
     } finally {
@@ -177,7 +177,7 @@ const CustomerPortalPublic: React.FC = () => {
   const totalPaid = payments.reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
   const balanceOwed = contractValue - totalPaid;
 
-  const unpaidInvoices = invoices.filter((inv: any) => inv.status !== 'paid');
+  const unpaidInvoices = invoices.filter((inv: any) => inv.status !== 'paid' && Number(inv.balance ?? inv.amount ?? 0) > 0);
 
   return (
     <div className="min-h-screen bg-background">
@@ -437,13 +437,13 @@ const CustomerPortalPublic: React.FC = () => {
                           {inv.due_date ? `Due: ${format(new Date(inv.due_date), 'MMM d, yyyy')}` : 'Due on receipt'}
                         </p>
                         <p className="text-xs text-muted-foreground mt-1">
-                          Balance: ${Number(inv.balance_due || inv.amount || 0).toLocaleString()}
+                          Balance: ${Number(inv.balance ?? inv.amount ?? 0).toLocaleString()}
                         </p>
                       </div>
                       <div className="flex gap-2">
                         <Button
                           size="sm"
-                          onClick={() => requestPaymentLink(Number(inv.balance_due || inv.amount), inv.id)}
+                          onClick={() => requestPaymentLink(Number(inv.balance ?? inv.amount ?? 0), inv.id)}
                           disabled={requestingPayment}
                         >
                           {requestingPayment ? (
@@ -479,7 +479,7 @@ const CustomerPortalPublic: React.FC = () => {
             )}
 
             {/* Quick Pay for remaining balance */}
-            {balanceOwed > 0 && unpaidInvoices.length === 0 && (
+            {false && balanceOwed > 0 && unpaidInvoices.length === 0 && (
               <Card className="p-6 bg-primary/5 border-primary/20">
                 <div className="flex flex-col md:flex-row items-center justify-between gap-4">
                   <div>

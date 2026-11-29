@@ -22,7 +22,7 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json();
-    const { token, project_id, contact_id, message, amount } = body;
+    const { token, project_id, contact_id, message, amount, invoice_id } = body;
     // Link views send only a token; treat that as a validation request.
     const action = body.action || (token ? 'validate' : undefined);
 
@@ -435,14 +435,32 @@ Deno.serve(async (req) => {
         throw new Error('Invalid payment amount');
       }
 
-      // The customer cannot choose an amount above what is actually owed on their sent invoices.
+      // Card payments are always tied to one sent invoice of this customer's project,
+      // so the Stripe webhook can record the payment against it and lower its balance.
+      if (typeof invoice_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(invoice_id)) {
+        throw new Error('Choose an invoice to pay');
+      }
       const { data: projForBalance } = tokenRecord.project_id
         ? await supabase.from('projects').select('pipeline_entry_id').eq('id', tokenRecord.project_id).eq('tenant_id', tokenRecord.tenant_id).maybeSingle()
         : { data: null as any };
-      const { data: openInvoices } = projForBalance?.pipeline_entry_id
-        ? await supabase.from('project_invoices').select('balance, status').eq('tenant_id', tokenRecord.tenant_id).eq('pipeline_entry_id', projForBalance.pipeline_entry_id).neq('status', 'draft')
-        : { data: [] as any[] };
-      const owed = (openInvoices || []).reduce((sum: number, i: any) => sum + Math.max(0, Number(i.balance || 0)), 0);
+      if (!projForBalance?.pipeline_entry_id) {
+        throw new Error('No invoices are available for this project');
+      }
+      const { data: payInvoice } = await supabase
+        .from('project_invoices')
+        .select('id, invoice_number, balance, status')
+        .eq('id', invoice_id)
+        .eq('tenant_id', tokenRecord.tenant_id)
+        .eq('pipeline_entry_id', projForBalance.pipeline_entry_id)
+        .not('status', 'in', '(draft,paid,void,cancelled)')
+        .maybeSingle();
+      if (!payInvoice) {
+        throw new Error('This invoice is not available for payment');
+      }
+      const owed = Math.max(0, Number(payInvoice.balance || 0));
+      if (owed <= 0) {
+        throw new Error('This invoice is already paid');
+      }
       if (paymentAmount > owed + 0.005) {
         throw new Error('Payment amount is more than the balance due');
       }
@@ -484,7 +502,7 @@ Deno.serve(async (req) => {
             price_data: {
               currency: 'usd',
               product_data: {
-                name: `Payment for ${projectName}`,
+                name: payInvoice.invoice_number ? `Invoice ${payInvoice.invoice_number} - ${projectName}` : `Payment for ${projectName}`,
               },
               unit_amount: Math.round(paymentAmount * 100),
             },
@@ -502,8 +520,20 @@ Deno.serve(async (req) => {
           contact_id: tokenRecord.contact_id || '',
           project_id: tokenRecord.project_id || '',
           source: 'customer_portal',
+          invoice_id: payInvoice.id,
+          pipeline_entry_id: projForBalance.pipeline_entry_id,
         },
-      });
+        payment_intent_data: {
+          metadata: {
+            tenant_id: tokenRecord.tenant_id,
+            invoice_id: payInvoice.id,
+            pipeline_entry_id: projForBalance.pipeline_entry_id,
+            source: 'customer_portal',
+          },
+        },
+        // One payment per link, so a reused link can't charge the customer twice.
+        restrictions: { completed_sessions: { limit: 1 } },
+      } as any);
 
       // Save payment link to database
       const { data: paymentLinkRecord, error: plError } = await supabase
@@ -512,6 +542,8 @@ Deno.serve(async (req) => {
           tenant_id: tokenRecord.tenant_id,
           contact_id: tokenRecord.contact_id,
           project_id: tokenRecord.project_id,
+          invoice_id: payInvoice.id,
+          pipeline_entry_id: projForBalance.pipeline_entry_id,
           stripe_payment_link_id: paymentLink.id,
           stripe_payment_link_url: paymentLink.url,
           amount: paymentAmount,
