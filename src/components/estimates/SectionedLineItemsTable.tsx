@@ -1,6 +1,7 @@
 // Sectioned line items table with Materials and Labor sections
 import React, { useState, useMemo } from 'react';
 import { safeText } from '@/lib/safeText';
+import { useIsMobile } from '@/hooks/use-mobile';
 import {
   Table,
   TableBody,
@@ -129,6 +130,7 @@ export function SectionedLineItemsTable({
   onSaveNewItem,
   onCancelAddItem,
 }: SectionedLineItemsTableProps) {
+  const isMobile = useIsMobile();
   const [editingCell, setEditingCell] = useState<EditableCell | null>(null);
   const [editValue, setEditValue] = useState('');
 
@@ -386,6 +388,64 @@ export function SectionedLineItemsTable({
     return null;
   };
 
+  const renderItemActions = (item: LineItem, mobile: boolean) => (
+    <div className={mobile ? "flex gap-1" : "flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity"}>
+              <Button
+                size="icon"
+                variant="ghost"
+                className={`${mobile ? "h-9 w-9" : "h-6 w-6"} ${item.emphasize ? 'text-primary opacity-100' : ''}`}
+                onClick={() => onUpdateItem(item.id, { emphasize: !item.emphasize })}
+                title={
+                  item.emphasize
+                    ? 'Highlighted: the AI scope will bold this item. Click to remove.'
+                    : 'Bold this item in the AI-written scope'
+                }
+              >
+                <Bold className="h-3 w-3" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className={`${mobile ? "h-9 w-9" : "h-6 w-6"} ${item.exclude_from_overhead ? 'text-amber-600 opacity-100' : ''}`}
+                onClick={() => onUpdateItem(item.id, { exclude_from_overhead: !item.exclude_from_overhead })}
+                title={
+                  item.exclude_from_overhead
+                    ? 'Pass-through: not applied to overhead/profit. Click to include.'
+                    : 'Exclude from overhead & profit (pass-through at cost)'
+                }
+              >
+                <PiggyBank className="h-3 w-3" />
+              </Button>
+              {item.is_override && onResetItem && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className={`${mobile ? "h-9 w-9" : "h-6 w-6"}`}
+                  onClick={() => onResetItem(item.id)}
+                  title="Reset to original"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </Button>
+              )}
+              {onDeleteItem && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className={`${mobile ? "h-9 w-9" : "h-6 w-6"} text-destructive`}
+                  onClick={() => {
+                    if (document.activeElement instanceof HTMLElement) {
+                      document.activeElement.blur();
+                    }
+                    onDeleteItem(item.id);
+                  }}
+                  title="Remove item"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </Button>
+              )}
+            </div>
+  );
+
   const SortableItemRow = ({ item }: { item: LineItem }) => {
     const {
       attributes,
@@ -404,9 +464,56 @@ export function SectionedLineItemsTable({
 
     
 
+    if (isMobile) {
+      return (
+        <TableRow ref={setNodeRef} style={style} className="hover:bg-transparent">
+          <TableCell colSpan={totalCols} className="px-3 py-3">
+            <div className="space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className={`break-words text-sm font-medium ${item.emphasize ? 'font-bold' : ''}`}>{safeText(item.item_name)}</span>
+                    {item.is_override && <Badge variant="outline" className="text-xs">Modified</Badge>}
+                    {editable && <NoteEditor item={item} />}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right font-mono text-sm font-semibold">
+                  {formatCurrency(item.line_total)}
+                  {item.exclude_from_overhead && (
+                    <div className="text-[10px] font-normal text-amber-600">pass-through</div>
+                  )}
+                </div>
+              </div>
+              <DescriptionEditor item={item} />
+              {item.notes && (
+                <p className="text-xs text-muted-foreground">
+                  <span className="font-medium text-amber-600">Color/Specs:</span> {safeText(item.notes)}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-2 rounded-md bg-muted/40 p-2 text-sm">
+                <div>
+                  <div className="text-[11px] uppercase text-muted-foreground">Qty</div>
+                  <div className="[&>div]:justify-start">
+                    {renderEditableCell(item, 'qty', item.qty ?? 0, `${Number(Number(item.qty ?? 0).toFixed(2))} ${item.unit ?? ''}`)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] uppercase text-muted-foreground">Unit cost</div>
+                  <div className="[&>div]:justify-start">
+                    {renderEditableCell(item, 'unit_cost', item.unit_cost, formatCurrency(item.unit_cost))}
+                  </div>
+                </div>
+              </div>
+              {editable && <div className="flex justify-end">{renderItemActions(item, true)}</div>}
+            </div>
+          </TableCell>
+        </TableRow>
+      );
+    }
+
     return (
       <TableRow ref={setNodeRef} style={style} className={`group ${isDragging ? 'bg-muted' : ''}`}>
-        {editable && onReorderItems && (
+        {hasDragHandle && (
           <TableCell className="w-8 px-1">
             <button
               type="button"
@@ -451,61 +558,7 @@ export function SectionedLineItemsTable({
         </TableCell>
         {editable && (
           <TableCell className="w-10">
-            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <Button
-                size="icon"
-                variant="ghost"
-                className={`h-6 w-6 ${item.emphasize ? 'text-primary opacity-100' : ''}`}
-                onClick={() => onUpdateItem(item.id, { emphasize: !item.emphasize })}
-                title={
-                  item.emphasize
-                    ? 'Highlighted: the AI scope will bold this item. Click to remove.'
-                    : 'Bold this item in the AI-written scope'
-                }
-              >
-                <Bold className="h-3 w-3" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className={`h-6 w-6 ${item.exclude_from_overhead ? 'text-amber-600 opacity-100' : ''}`}
-                onClick={() => onUpdateItem(item.id, { exclude_from_overhead: !item.exclude_from_overhead })}
-                title={
-                  item.exclude_from_overhead
-                    ? 'Pass-through: not applied to overhead/profit. Click to include.'
-                    : 'Exclude from overhead & profit (pass-through at cost)'
-                }
-              >
-                <PiggyBank className="h-3 w-3" />
-              </Button>
-              {item.is_override && onResetItem && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-6 w-6"
-                  onClick={() => onResetItem(item.id)}
-                  title="Reset to original"
-                >
-                  <RotateCcw className="h-3 w-3" />
-                </Button>
-              )}
-              {onDeleteItem && (
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-6 w-6 text-destructive"
-                  onClick={() => {
-                    if (document.activeElement instanceof HTMLElement) {
-                      document.activeElement.blur();
-                    }
-                    onDeleteItem(item.id);
-                  }}
-                  title="Remove item"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </Button>
-              )}
-            </div>
+            {renderItemActions(item, false)}
           </TableCell>
         )}
       </TableRow>
@@ -557,7 +610,7 @@ export function SectionedLineItemsTable({
 
 
   // Calculate total columns for colSpan: base 4 + editable actions + drag handle
-  const hasDragHandle = editable && !!onReorderItems;
+  const hasDragHandle = editable && !!onReorderItems && !isMobile;
   const totalCols = 4 + (editable ? 1 : 0) + (hasDragHandle ? 1 : 0);
   const subtotalLabelCols = 3 + (hasDragHandle ? 1 : 0);
 
@@ -577,7 +630,16 @@ export function SectionedLineItemsTable({
     </TableRow>
   );
 
-  const renderSectionSubtotal = (label: string, total: number) => (
+  const renderSectionSubtotal = (label: string, total: number) => isMobile ? (
+    <TableRow className="bg-muted/30 hover:bg-muted/30 border-t">
+      <TableCell colSpan={totalCols} className="px-3">
+        <div className="flex items-center justify-between gap-2 text-sm">
+          <span className="font-medium">{label}</span>
+          <span className="font-mono font-bold">{formatCurrency(total)}</span>
+        </div>
+      </TableCell>
+    </TableRow>
+  ) : (
     <TableRow className="bg-muted/30 hover:bg-muted/30 border-t">
       <TableCell colSpan={subtotalLabelCols} className="text-right font-medium">
         {label}
@@ -706,8 +768,8 @@ export function SectionedLineItemsTable({
     return (
       <TableRow className="bg-primary/5 border-2 border-primary/30">
         <TableCell colSpan={totalCols} className="py-3">
-          <div className="flex items-end gap-2 flex-wrap">
-            <div className="flex-1 min-w-[200px]">
+          <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
+            <div className="col-span-2 sm:flex-1 sm:min-w-[200px]">
               <Label className="text-xs">{opts.nameLabel}</Label>
               <MaterialAutocomplete
                 value={newItem.item_name}
@@ -725,7 +787,7 @@ export function SectionedLineItemsTable({
                 autoFocus
               />
             </div>
-            <div className="w-32">
+            <div className="sm:w-32">
               <Label className="text-xs">{opts.notesLabel}</Label>
               <Input
                 value={newItem.notes || ''}
@@ -733,7 +795,7 @@ export function SectionedLineItemsTable({
                 placeholder={opts.notesPlaceholder}
               />
             </div>
-            <div className="w-20">
+            <div className="sm:w-20">
               <Label className="text-xs">Qty</Label>
               <Input
                 type="number"
@@ -741,7 +803,7 @@ export function SectionedLineItemsTable({
                 onChange={(e) => onNewItemChange({ ...newItem, qty: parseFloat(e.target.value) || 0 })}
               />
             </div>
-            <div className="w-16">
+            <div className="sm:w-16">
               <Label className="text-xs">Unit</Label>
               <Input
                 value={newItem.unit}
@@ -749,7 +811,7 @@ export function SectionedLineItemsTable({
                 placeholder="ea"
               />
             </div>
-            <div className="w-24">
+            <div className="sm:w-24">
               <Label className="text-xs">Unit Cost</Label>
               <NumberInput
                 step="0.01"
@@ -774,9 +836,9 @@ export function SectionedLineItemsTable({
     <div className={className}>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleGlobalDragEnd}>
       <Table className="table-fixed">
-        <TableHeader>
+        <TableHeader className={isMobile ? 'hidden' : undefined}>
           <TableRow>
-            {editable && onReorderItems && <TableHead className="w-8" />}
+            {hasDragHandle && <TableHead className="w-8" />}
             <TableHead className="w-[40%]">Item</TableHead>
 
             <TableHead className="text-right w-[20%]">Qty</TableHead>
@@ -898,8 +960,8 @@ export function SectionedLineItemsTable({
               {isAddingItem && addingItemType === 'material' && newItem && onNewItemChange && (
                 <TableRow className="bg-primary/5 border-2 border-primary/30">
                   <TableCell colSpan={totalCols} className="py-3">
-                    <div className="flex items-end gap-2 flex-wrap">
-                      <div className="flex-1 min-w-[200px]">
+                    <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
+                      <div className="col-span-2 sm:flex-1 sm:min-w-[200px]">
                         <Label className="text-xs">Item Name</Label>
                         <MaterialAutocomplete
                           value={newItem.item_name}
@@ -917,7 +979,7 @@ export function SectionedLineItemsTable({
                           autoFocus
                         />
                       </div>
-                      <div className="w-32">
+                      <div className="sm:w-32">
                         <Label className="text-xs">Color / Specs</Label>
                         <Input
                           value={newItem.notes || ''}
@@ -925,7 +987,7 @@ export function SectionedLineItemsTable({
                           placeholder="e.g. Charcoal"
                         />
                       </div>
-                      <div className="w-20">
+                      <div className="sm:w-20">
                         <Label className="text-xs">Qty</Label>
                         <Input
                           type="number"
@@ -933,7 +995,7 @@ export function SectionedLineItemsTable({
                           onChange={(e) => onNewItemChange({ ...newItem, qty: parseFloat(e.target.value) || 0 })}
                         />
                       </div>
-                      <div className="w-16">
+                      <div className="sm:w-16">
                         <Label className="text-xs">Unit</Label>
                         <Input
                           value={newItem.unit}
@@ -941,7 +1003,7 @@ export function SectionedLineItemsTable({
                           placeholder="ea"
                         />
                       </div>
-                      <div className="w-24">
+                      <div className="sm:w-24">
                         <Label className="text-xs">Unit Cost</Label>
                         <NumberInput
                           step="0.01"
@@ -999,7 +1061,7 @@ export function SectionedLineItemsTable({
               {isAddingItem && (addingItemType === 'labor' || addingItemType === 'turnkey') && newItem && onNewItemChange && (
                 <TableRow className="bg-primary/5 border-2 border-primary/30">
                   <TableCell colSpan={totalCols} className="py-3">
-                    <div className="flex items-end gap-2 flex-wrap">
+                    <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
                       <div className="flex-1 min-w-[180px]">
                         <Label className="text-xs">Item Name (Labor)</Label>
                         <MaterialAutocomplete
@@ -1018,7 +1080,7 @@ export function SectionedLineItemsTable({
                           autoFocus
                         />
                       </div>
-                      <div className="w-32">
+                      <div className="sm:w-32">
                         <Label className="text-xs">Notes</Label>
                         <Input
                           value={newItem.notes || ''}
@@ -1026,7 +1088,7 @@ export function SectionedLineItemsTable({
                           placeholder="e.g. details"
                         />
                       </div>
-                      <div className="w-20">
+                      <div className="sm:w-20">
                         <Label className="text-xs">Qty</Label>
                         <Input
                           type="number"
@@ -1034,7 +1096,7 @@ export function SectionedLineItemsTable({
                           onChange={(e) => onNewItemChange({ ...newItem, qty: parseFloat(e.target.value) || 0 })}
                         />
                       </div>
-                      <div className="w-16">
+                      <div className="sm:w-16">
                         <Label className="text-xs">Unit</Label>
                         <Input
                           value={newItem.unit}
@@ -1042,7 +1104,7 @@ export function SectionedLineItemsTable({
                           placeholder="ea"
                         />
                       </div>
-                      <div className="w-24">
+                      <div className="sm:w-24">
                         <Label className="text-xs">Unit Cost</Label>
                         <NumberInput
                           step="0.01"
@@ -1156,7 +1218,7 @@ export function SectionedLineItemsTable({
           {isAddingItem && addingItemType === 'change_order' && newItem && onNewItemChange && (
             <TableRow className="bg-primary/5 border-2 border-primary/30">
               <TableCell colSpan={totalCols} className="py-3">
-                <div className="flex items-end gap-2 flex-wrap">
+                <div className="grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
                   <div className="flex-1 min-w-[180px]">
                     <Label className="text-xs">Item Name</Label>
                     <MaterialAutocomplete
@@ -1175,7 +1237,7 @@ export function SectionedLineItemsTable({
                       autoFocus
                     />
                   </div>
-                  <div className="w-32">
+                  <div className="sm:w-32">
                     <Label className="text-xs">Notes</Label>
                     <Input
                       value={newItem.notes || ''}
@@ -1183,7 +1245,7 @@ export function SectionedLineItemsTable({
                       placeholder="e.g. if needed"
                     />
                   </div>
-                  <div className="w-20">
+                  <div className="sm:w-20">
                     <Label className="text-xs">Qty</Label>
                     <Input
                       type="number"
@@ -1191,7 +1253,7 @@ export function SectionedLineItemsTable({
                       onChange={(e) => onNewItemChange({ ...newItem, qty: parseFloat(e.target.value) || 0 })}
                     />
                   </div>
-                  <div className="w-16">
+                  <div className="sm:w-16">
                     <Label className="text-xs">Unit</Label>
                     <Input
                       value={newItem.unit}
@@ -1199,7 +1261,7 @@ export function SectionedLineItemsTable({
                       placeholder="ea"
                     />
                   </div>
-                  <div className="w-24">
+                  <div className="sm:w-24">
                     <Label className="text-xs">Unit Cost</Label>
                     <NumberInput
                       step="0.01"
