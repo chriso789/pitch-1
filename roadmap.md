@@ -1,5 +1,9 @@
 # Roadmap
 
+## Mobile estimate reordering (2026-11-29)
+- [x] Add large Move up/Move down controls to phone item cards, using the existing persisted estimate ordering and preserving all other sections
+- [x] Verify phone-mode controls and saved callback with interaction tests; six reorder checks pass, physical-device testing not performed
+
 ## Estimate signature placement (2026-11-10)
 - [x] Keep price and both signature lines visible on the signing page; long fine print follows on later pages. Six browser layouts verified, 3 unit + 5 placement checks pass
 - [x] Block PDF creation/sending with cut-off signature lines; signing/countersigning use a dedicated signature page instead of stamping over terms

@@ -32,6 +32,8 @@ import {
   AlertTriangle,
   PiggyBank,
   Bold,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react';
 
 import {
@@ -44,7 +46,6 @@ import {
   DragEndEvent,
 } from '@dnd-kit/core';
 import {
-  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
@@ -52,6 +53,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { LineItem } from '@/hooks/useEstimatePricing';
+import { buildReorderedItemIds } from '@/lib/estimates/reorderLineItems';
 import { MaterialAutocomplete } from './MaterialAutocomplete';
 
 interface SectionedLineItemsTableProps {
@@ -152,31 +154,19 @@ export function SectionedLineItemsTable({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
+  const reorderSection = (items: LineItem[], oldIndex: number, newIndex: number) => {
+    if (!onReorderItems) return;
+    const allItems = [...materialItems, ...laborItems, ...turnkeyItems, ...changeOrderItems];
+    const result = buildReorderedItemIds(allItems, items, oldIndex, newIndex);
+    if (result) onReorderItems(result);
+  };
+
   const handleDragEnd = (items: LineItem[]) => (event: DragEndEvent) => {
     const { active, over } = event;
-    if (!over || active.id === over.id || !onReorderItems) return;
+    if (!over || active.id === over.id) return;
     const oldIndex = items.findIndex(i => i.id === active.id);
     const newIndex = items.findIndex(i => i.id === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-    const reordered = arrayMove(items, oldIndex, newIndex);
-    // Build full reordered ID list: keep other items in place, splice this section
-    const allItems = [...materialItems, ...laborItems];
-    // Replace old section items with reordered ones
-    const sectionIds = new Set(items.map(i => i.id));
-    const result: string[] = [];
-    let sectionInserted = false;
-    for (const item of allItems) {
-      if (sectionIds.has(item.id)) {
-        if (!sectionInserted) {
-          result.push(...reordered.map(i => i.id));
-          sectionInserted = true;
-        }
-      } else {
-        result.push(item.id);
-      }
-    }
-    if (!sectionInserted) result.push(...reordered.map(i => i.id));
-    onReorderItems(result);
+    reorderSection(items, oldIndex, newIndex);
   };
 
   const startEdit = (itemId: string, field: 'qty' | 'unit_cost', currentValue: number) => {
@@ -446,7 +436,15 @@ export function SectionedLineItemsTable({
             </div>
   );
 
-  const SortableItemRow = ({ item }: { item: LineItem }) => {
+  const SortableItemRow = ({
+    item,
+    sectionItems,
+    index,
+  }: {
+    item: LineItem;
+    sectionItems: LineItem[];
+    index: number;
+  }) => {
     const {
       attributes,
       listeners,
@@ -504,7 +502,40 @@ export function SectionedLineItemsTable({
                   </div>
                 </div>
               </div>
-              {editable && <div className="flex justify-end">{renderItemActions(item, true)}</div>}
+              {editable && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                  {onReorderItems && sectionItems.length > 1 ? (
+                    <div className="flex items-center gap-1" aria-label={`Reorder ${safeText(item.item_name)}`}>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="outline"
+                        className="h-10 w-10"
+                        disabled={index === 0}
+                        onClick={() => reorderSection(sectionItems, index, index - 1)}
+                        aria-label={`Move ${safeText(item.item_name)} up`}
+                        title="Move item up"
+                      >
+                        <ChevronUp className="h-5 w-5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="outline"
+                        className="h-10 w-10"
+                        disabled={index === sectionItems.length - 1}
+                        onClick={() => reorderSection(sectionItems, index, index + 1)}
+                        aria-label={`Move ${safeText(item.item_name)} down`}
+                        title="Move item down"
+                      >
+                        <ChevronDown className="h-5 w-5" />
+                      </Button>
+                      <span className="ml-1 text-xs text-muted-foreground">Reorder</span>
+                    </div>
+                  ) : <span />}
+                  {renderItemActions(item, true)}
+                </div>
+              )}
             </div>
           </TableCell>
         </TableRow>
@@ -568,11 +599,15 @@ export function SectionedLineItemsTable({
 
   const renderSortableItems = (items: LineItem[]) => {
     if (!editable || !onReorderItems || items.length === 0) {
-      return items.map(item => <SortableItemRow key={item.id} item={item} />);
+      return items.map((item, index) => (
+        <SortableItemRow key={item.id} item={item} sectionItems={items} index={index} />
+      ));
     }
     return (
       <SortableContext items={items.map(i => i.id)} strategy={verticalListSortingStrategy}>
-        {items.map(item => <SortableItemRow key={item.id} item={item} />)}
+        {items.map((item, index) => (
+          <SortableItemRow key={item.id} item={item} sectionItems={items} index={index} />
+        ))}
       </SortableContext>
     );
   };
