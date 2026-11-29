@@ -447,7 +447,7 @@ export function LaborOrderExport({
 
   return (
     <>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2 max-md:w-full [&>button]:max-md:flex-1">
         <Button
           variant="outline"
           size="sm"

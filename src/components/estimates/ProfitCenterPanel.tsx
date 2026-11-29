@@ -711,8 +711,8 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
 
       {/* Compact Financial Stats Row - Only for projects */}
       {isProject && hasValidData && (
-        <div className="px-6 pb-2">
-          <div className="grid grid-cols-3 gap-3">
+        <div className="px-4 sm:px-6 pb-2">
+          <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-2 sm:gap-3">
             <div className="bg-muted/50 rounded-lg p-2.5">
               <p className="text-xs text-muted-foreground">Contract Value</p>
               <p className="text-sm font-bold">{formatCurrency(sellingPrice)}</p>
@@ -842,14 +842,14 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
 
                 {/* Cost Comparison Table */}
                 <div className="space-y-1">
-                  <div className="grid grid-cols-4 gap-2 text-xs text-muted-foreground font-medium pb-1">
+                  <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-2 text-xs text-muted-foreground font-medium pb-1">
                     <span>Cost Type</span>
                     <span className="text-right">Original</span>
                     <span className="text-right">Actual</span>
                     <span className="text-right">Variance</span>
                   </div>
                   
-                  <div className="grid grid-cols-4 gap-2 text-sm py-1.5">
+                  <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-2 text-xs sm:text-sm py-1.5 [&>span]:min-w-0 [&>span]:break-words">
                     <span className="flex items-center gap-1">
                       <Package className="h-3 w-3 text-blue-500" />
                       Materials
@@ -863,7 +863,7 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 text-sm py-1.5">
+                  <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-2 text-xs sm:text-sm py-1.5 [&>span]:min-w-0 [&>span]:break-words">
                     <span className="flex items-center gap-1">
                       <Wrench className="h-3 w-3 text-orange-500" />
                       Labor
@@ -877,7 +877,7 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 text-sm py-1.5">
+                  <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-2 text-xs sm:text-sm py-1.5 [&>span]:min-w-0 [&>span]:break-words">
                     <span className="flex items-center gap-1">
                       <Calculator className="h-3 w-3 text-purple-500" />
                       Overhead ({formatPercent(overheadRate)})
@@ -889,7 +889,7 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
 
 
                   {hasCompanyLeadFee && (
-                    <div className="grid grid-cols-4 gap-2 text-sm py-1.5">
+                    <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-2 text-xs sm:text-sm py-1.5 [&>span]:min-w-0 [&>span]:break-words">
                       <span className="flex items-center gap-1">
                         <Calculator className="h-3 w-3 text-purple-500" />
                         Company Lead Fee ({formatPercent(companyLeadFeeRate)})
@@ -902,7 +902,7 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
 
                   {/* Other Charges Row */}
                   {hasOtherCharges && (
-                    <div className="grid grid-cols-4 gap-2 text-sm py-1.5">
+                    <div className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-2 text-xs sm:text-sm py-1.5 [&>span]:min-w-0 [&>span]:break-words">
                       <span className="flex items-center gap-1">
                         <Receipt className="h-3 w-3 text-amber-500" />
                         Other Charges
@@ -917,7 +917,7 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
 
                   {/* Other charges breakdown */}
                   {hasOtherCharges && otherChargesInvoices.map((inv) => (
-                    <div key={inv.id} className="grid grid-cols-4 gap-2 text-xs py-1 pl-5 text-muted-foreground">
+                    <div key={inv.id} className="grid grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] gap-2 text-xs py-1 pl-5 text-muted-foreground">
                       <span className="truncate">{inv.vendor_name || inv.crew_name || inv.notes || 'Charge'}</span>
                       <span className="text-right">-</span>
                       <span className="text-right">{formatCurrency(inv.invoice_amount)}</span>
@@ -1172,8 +1172,8 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
                     const isVerified = invoice.status === 'verified' || invoice.status === 'approved';
                     const isRenaming = renamingInvoiceId === invoice.id;
                     return (
-                      <div key={invoice.id || `${invoice.invoice_type}-${invoice.created_at}-${invoice.invoice_amount}`} className="flex items-center justify-between p-2.5 bg-muted/50 rounded-md text-sm">
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <div key={invoice.id || `${invoice.invoice_type}-${invoice.created_at}-${invoice.invoice_amount}`} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between p-2.5 bg-muted/50 rounded-md text-sm">
+                        <div className="flex items-center gap-2 min-w-0 flex-1 w-full">
                           {invoice.invoice_type === 'material' ? (
                             <Package className="h-3.5 w-3.5 text-blue-500 flex-shrink-0" />
                           ) : invoice.invoice_type === 'labor' ? (
@@ -1219,8 +1219,8 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
                           </div>
                         </div>
                         {!isRenaming && (
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <span className="font-medium">{formatCurrency(invoice.invoice_amount)}</span>
+                          <div className="flex flex-wrap items-center gap-2 sm:flex-shrink-0 sm:flex-nowrap">
+                            <span className="font-medium mr-auto sm:mr-0">{formatCurrency(invoice.invoice_amount)}</span>
                             {canEditInvoice && (
                               <Select
                                 value={invoice.invoice_type}
@@ -1230,7 +1230,7 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
                                 })}
                                 disabled={updateInvoiceTypeMutation.isPending}
                               >
-                                <SelectTrigger className="h-7 w-[116px] text-xs">
+                                <SelectTrigger className="h-9 sm:h-7 w-[116px] text-xs">
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>

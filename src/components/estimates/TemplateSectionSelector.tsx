@@ -818,9 +818,9 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
       {/* Line Items Table */}
       {!isLoadingData && lineItems.length > 0 && (
         <div className="border rounded-lg overflow-hidden">
-          <Table className="table-fixed">
+          <Table className="block md:table md:table-fixed">
 
-            <TableHeader>
+            <TableHeader className="hidden md:table-header-group">
               <TableRow>
                 <TableHead className="w-[30%]">Item Name</TableHead>
                 <TableHead className="w-[15%]">Color / Notes</TableHead>
@@ -831,11 +831,11 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
                 <TableHead className="w-[5%]"></TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className="block md:table-row-group">
               {lineItems.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell className="font-medium align-top min-w-0">
-                    <div className="truncate" title={item.item_name}>{item.item_name}</div>
+                <TableRow key={item.id} className="grid grid-cols-[1fr_1fr_auto] gap-x-3 gap-y-2 p-3 md:table-row md:p-0">
+                  <TableCell className="col-span-2 p-0 md:p-4 md:table-cell font-medium align-top min-w-0">
+                    <div className="break-words md:truncate" title={item.item_name}>{item.item_name}</div>
 
                     {sectionType === 'material' && matchSupplier && effectiveTenantId && (
                       <InlineSupplierMatch
@@ -856,7 +856,21 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
                       />
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="row-start-1 col-start-3 p-0 md:p-4 md:table-cell md:hidden">
+                    {!isLocked && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-10 w-10 text-destructive hover:text-destructive"
+                        onClick={() => handleRemoveItem(item.id)}
+                        aria-label={`Remove ${item.item_name}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </TableCell>
+                  <TableCell className="col-span-3 p-0 md:p-4 md:table-cell">
+                    <span className="mb-1 block text-xs text-muted-foreground md:hidden">Color / Notes</span>
                     {isLocked ? (
                       <span className="text-sm text-muted-foreground">{item.notes || '—'}</span>
                     ) : (() => {
@@ -913,9 +927,10 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
                       );
                     })()}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="p-0 md:p-4 md:table-cell">
+                    <span className="mb-1 block text-xs text-muted-foreground md:hidden">Qty{item.unit ? ` (${item.unit})` : ''}</span>
                     {isLocked ? (
-                      <span className="text-right block">{item.qty}</span>
+                      <span className="md:text-right block">{item.qty}</span>
                     ) : (
                       <Input
                         type="number"
@@ -927,14 +942,16 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
                           handleUpdateItem(item.id, 'qty', Number.isNaN(n) ? 0 : n);
                         }}
                         onBlur={handleSave}
-                        className="h-8 text-right"
+                        inputMode="decimal"
+                        className="h-10 md:h-8 text-right"
                       />
                     )}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{item.unit}</TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell text-muted-foreground">{item.unit}</TableCell>
+                  <TableCell className="p-0 md:p-4 md:table-cell">
+                    <span className="mb-1 block text-xs text-muted-foreground md:hidden">Unit Cost</span>
                     {isLocked ? (
-                      <span className="text-right block">{formatCurrency(item.unit_cost)}</span>
+                      <span className="md:text-right block">{formatCurrency(item.unit_cost)}</span>
                     ) : (
                       <Input
                         type="number"
@@ -947,14 +964,16 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
                           handleUpdateItem(item.id, 'unit_cost', Number.isNaN(n) ? 0 : n);
                         }}
                         onBlur={handleSave}
-                        className="h-8 text-right"
+                        inputMode="decimal"
+                        className="h-10 md:h-8 text-right"
                       />
                     )}
                   </TableCell>
-                  <TableCell className="text-right font-semibold">
-                    {formatCurrency(item.line_total)}
+                  <TableCell className="p-0 md:p-4 md:table-cell text-right font-semibold self-end">
+                    <span className="mb-1 block text-xs font-normal text-muted-foreground md:hidden">Total</span>
+                    <span className="block py-2 md:py-0">{formatCurrency(item.line_total)}</span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell">
                     {!isLocked && (
                       <Button
                         variant="ghost"
@@ -976,8 +995,8 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
       {/* Add Item Form - ALWAYS show if not locked and not loading */}
       {!isLocked && !isLoadingData && (
         isAddingItem ? (
-          <div className="flex items-end gap-2 p-3 border rounded-lg bg-muted/30">
-            <div className="flex-1">
+          <div className="flex flex-wrap items-end gap-2 p-3 border rounded-lg bg-muted/30">
+            <div className="basis-full md:basis-auto md:flex-1">
               <label className="text-xs text-muted-foreground">Item Name</label>
               <Input
                 value={newItem.item_name}
@@ -986,7 +1005,7 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
                 className="h-8"
               />
             </div>
-            <div className="w-20">
+            <div className="flex-1 min-w-[5rem] md:flex-none md:w-20">
               <label className="text-xs text-muted-foreground">Qty</label>
               <Input
                 type="number"
@@ -1000,7 +1019,7 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
                 className="h-8"
               />
             </div>
-            <div className="w-20">
+            <div className="flex-1 min-w-[5rem] md:flex-none md:w-20">
               <label className="text-xs text-muted-foreground">Unit</label>
               <Input
                 value={newItem.unit}
@@ -1008,7 +1027,7 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
                 className="h-8"
               />
             </div>
-            <div className="w-24">
+            <div className="flex-1 min-w-[5rem] md:flex-none md:w-24">
               <label className="text-xs text-muted-foreground">Unit Cost</label>
               <Input
                 type="number"
@@ -1052,11 +1071,16 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
       )}
 
       {/* Section Total */}
-      <div className="flex items-center justify-between pt-4 border-t">
-        <span className="text-lg font-semibold">
-          {sectionType === 'material' ? 'Materials' : 'Labor'} Total
-        </span>
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-3 pt-4 border-t md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center justify-between gap-2 md:contents">
+          <span className="text-lg font-semibold whitespace-nowrap">
+            {sectionType === 'material' ? 'Materials' : 'Labor'} Total
+          </span>
+          <Badge variant="secondary" className="text-lg px-4 py-1 md:hidden">
+            {formatCurrency(sectionTotal)}
+          </Badge>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 md:justify-end [&>button]:max-md:flex-1 [&>button]:max-md:min-w-[10rem]">
           {saveLineItemsMutation.isPending && (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           )}
@@ -1140,7 +1164,7 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
               </>
             );
           })()}
-          <Badge variant="secondary" className="text-lg px-4 py-1">
+          <Badge variant="secondary" className="hidden md:inline-flex text-lg px-4 py-1">
             {formatCurrency(sectionTotal)}
           </Badge>
         </div>
@@ -1168,7 +1192,7 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
           </div>
         </div>
       ) : lineItems.length > 0 ? (
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex md:justify-end [&_button]:max-md:w-full">
           <AlertDialog open={showLockDialog} onOpenChange={setShowLockDialog}>
             <AlertDialogTrigger asChild>
               <Button
