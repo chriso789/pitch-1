@@ -86,6 +86,7 @@ const CustomerPresentationView = () => {
       try {
         await supabase.rpc("complete_presentation_session", {
           p_session_id: sessionId,
+          p_access_token: token ?? undefined,
         });
 
         toast({
@@ -136,6 +137,7 @@ const CustomerPresentationView = () => {
         <SlideRenderer
           slide={currentSlide}
           sessionId={sessionId}
+          accessToken={token}
         />
       </div>
 

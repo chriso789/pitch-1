@@ -8,6 +8,7 @@ import { Ruler, Home, TrendingUp, Layers, CheckCircle, Phone, Mail } from "lucid
 interface SlideRendererProps {
   slide: any;
   sessionId: string | null;
+  accessToken?: string | null;
   presentationContext?: PresentationContext;
   onNavigateToSection?: (sectionSlug: string, slideIndex?: number) => void;
 }
@@ -15,6 +16,7 @@ interface SlideRendererProps {
 export const SlideRenderer = ({ 
   slide, 
   sessionId, 
+  accessToken,
   presentationContext,
   onNavigateToSection 
 }: SlideRendererProps) => {
@@ -27,6 +29,7 @@ export const SlideRenderer = ({
       await supabase.rpc("complete_presentation_session", {
         p_session_id: sessionId,
         p_signature_data: { signature: signatureData, captured_at: new Date().toISOString() },
+        p_access_token: accessToken ?? undefined,
       });
 
       toast({

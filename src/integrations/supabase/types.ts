@@ -68646,6 +68646,10 @@ export type Database = {
       }
       can_view_all_tenants: { Args: never; Returns: boolean }
       can_view_hidden_users: { Args: never; Returns: boolean }
+      can_write_presentation_session: {
+        Args: { p_access_token: string; p_session_id: string }
+        Returns: boolean
+      }
       canvass_photo_tenant_allowed: {
         Args: { _tenant_id: string }
         Returns: boolean
@@ -68788,7 +68792,11 @@ export type Database = {
         Returns: number
       }
       complete_presentation_session: {
-        Args: { p_session_id: string; p_signature_data?: Json }
+        Args: {
+          p_access_token?: string
+          p_session_id: string
+          p_signature_data?: Json
+        }
         Returns: undefined
       }
       complete_sms_blast_if_done: {
@@ -70677,6 +70685,7 @@ export type Database = {
       track_public_referral_event: { Args: { _payload: Json }; Returns: string }
       track_slide_view: {
         Args: {
+          p_access_token?: string
           p_session_id: string
           p_slide_id: string
           p_time_spent?: number
