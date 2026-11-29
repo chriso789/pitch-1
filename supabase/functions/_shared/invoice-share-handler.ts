@@ -18,6 +18,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { z } from "npm:zod@3.23.8";
 import { getEmailProvider } from "../_shared/email/index.ts";
 import { getPublicAppUrl } from "../_shared/public-app-url.ts";
+import { createStripeInvoicePaymentLink, loadInvoicePaymentMethods } from "./payments/invoice-payment-methods.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -158,8 +159,10 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
   if (signed?.signedUrl) pdfUrl = signed.signedUrl;
 
   // 8) Optional QBO hosted link if the mirror row exists and is safe
+  // The company chooses which payment options its invoices include.
+  const payMethods = await loadInvoicePaymentMethods(service, tenantId);
   let qboLink: string | null = null;
-  if (include_qbo_link) {
+  if (include_qbo_link && payMethods.quickbooks) {
     const { data: mirror } = await service
       .from("invoice_ar_mirror")
       .select("invoice_link, invoice_link_status, qbo_status")
@@ -189,6 +192,22 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
   const total = Number(invoice.amount ?? 0);
   const balance = Number(invoice.balance ?? invoice.amount ?? 0);
   const due = invoice.due_date ? new Date(invoice.due_date).toLocaleDateString("en-US") : null;
+
+  let stripeLink: string | null = null;
+  const balanceDue = Number(invoice.balance ?? invoice.amount ?? 0);
+  if (payMethods.stripe && balanceDue > 0) {
+    try {
+      stripeLink = await createStripeInvoicePaymentLink(service, {
+        tenantId,
+        invoice: { id: invoice.id, invoice_number: String(invoice.invoice_number), pipeline_entry_id: invoice.pipeline_entry_id },
+        amount: balanceDue,
+        contactId,
+        source: "invoice_email",
+      });
+    } catch (e) {
+      console.error("[invoice-share] stripe link failed", e);
+    }
+  }
 
   const primaryLink = qboLink || pdfUrl;
   if (!primaryLink) {
@@ -256,6 +275,7 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
     const safeWebsite = escapeHtml((tenantRow as any)?.website);
     const safeLogo = isSafeHttpsUrl((tenantRow as any)?.logo_url) ? escapeHtml((tenantRow as any).logo_url) : "";
     const secondaryHref = qboLink ? brandedInvoiceHref : null;
+    const safeStripeHref = stripeLink ? escapeHtml(stripeLink) : "";
     const html = `
 <!doctype html>
 <html><body style="margin:0;padding:0;background:#f2f5f7;font-family:Arial,Helvetica,sans-serif;color:#172033">
@@ -287,6 +307,7 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
           <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${brandColor};border-radius:6px">
             <a href="${primaryHref}" style="display:inline-block;padding:14px 24px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700">${qboLink ? "Pay invoice" : "View invoice"}</a>
           </td></tr></table>
+          ${safeStripeHref ? `<p style="margin:14px 0 0;font-size:15px"><a href="${safeStripeHref}" style="color:${brandColor};font-weight:700;text-decoration:underline">Pay by card</a></p>` : ""}
           ${secondaryHref ? `<p style="margin:16px 0 0;font-size:14px"><a href="${secondaryHref}" style="color:${brandColor};font-weight:600;text-decoration:underline">View invoice PDF</a></p>` : ""}
         </td></tr>
         <tr><td style="padding:22px 34px;background:#f7f9fa;border-top:1px solid #e3e8ec">
@@ -306,6 +327,7 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
       `Total: ${money(total)}  Balance: ${money(balance)}`,
       due ? `Due: ${due}` : "",
       `Open: ${primaryHref}`,
+      stripeLink ? `Pay by card: ${stripeLink}` : "",
       secondaryHref ? `View invoice: ${secondaryHref}` : "",
       `— ${tenantName}`,
     ].filter(Boolean).join("\n");
@@ -380,6 +402,7 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
     introSms || `${tenantName}: Invoice ${invoice.invoice_number}`,
     `Balance ${money(balance)}${due ? ` due ${due}` : ""}`,
     primaryLink,
+    stripeLink ? `Pay by card: ${stripeLink}` : "",
   ].join(" — ");
 
   const smsRes = await fetch(`${SUPABASE_URL}/functions/v1/telnyx-send-sms`, {

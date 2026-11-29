@@ -73,6 +73,7 @@ import ZelleSettings from "@/components/settings/ZelleSettings";
 import { ProductionChecklistSettings } from "@/components/settings/ProductionChecklistSettings";
 import { MaterialAuditContent } from "@/pages/MaterialAuditPage";
 import TenantStripeConnectPanel from "@/components/stripe/TenantStripeConnectPanel";
+import InvoicePaymentMethodsCard from "@/components/settings/InvoicePaymentMethodsCard";
 import SquareSettings from "@/components/settings/SquareSettings";
 import SquareConnectionCard from "@/components/settings/SquareConnectionCard";
 
@@ -623,6 +624,7 @@ export const Settings = () => {
       case "payments":
         return (
           <div className="space-y-6">
+            <InvoicePaymentMethodsCard />
             <TenantStripeConnectPanel />
             <SquareConnectionCard />
             <SquareSettings />

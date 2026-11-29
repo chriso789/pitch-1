@@ -6,6 +6,7 @@
 // No SMS, no payment processing, no email delivery — Slice A only.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { loadInvoicePaymentMethods } from "../_shared/payments/invoice-payment-methods.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -103,6 +104,15 @@ Deno.serve(async (req) => {
       if (viewedPayload?.tenant?.id && viewedPayload?.invoice?.id) {
         notifyStaff(viewedPayload.tenant.id, viewedPayload.invoice.id, "invoice_viewed");
       }
+      // Hide the QuickBooks pay button when the company turned QuickBooks payments off.
+      const shaped = data as { tenant?: { id?: string }; invoice?: Record<string, unknown> };
+      if (shaped?.tenant?.id && shaped.invoice?.payment_capability === "pay_available") {
+        const methods = await loadInvoicePaymentMethods(supabase, shaped.tenant.id);
+        if (!methods.quickbooks) {
+          shaped.invoice.payment_capability = "link_unavailable";
+          shaped.invoice.payment_capability_message = "Please contact us for payment options.";
+        }
+      }
       return json(data, 200);
     }
 
@@ -135,6 +145,9 @@ Deno.serve(async (req) => {
       };
 
       if (payload.invoice.payment_capability !== "pay_available") {
+        return json({ ok: false, error: "link_unavailable" }, 409);
+      }
+      if (!(await loadInvoicePaymentMethods(supabase, inv.tenant_id)).quickbooks) {
         return json({ ok: false, error: "link_unavailable" }, 409);
       }
 

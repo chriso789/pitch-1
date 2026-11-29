@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { corsHeaders } from '../_shared/cors.ts';
 import { getPublicAppUrl } from "../_shared/public-app-url.ts";
+import { loadInvoicePaymentMethods } from "../_shared/payments/invoice-payment-methods.ts";
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -352,6 +353,7 @@ Deno.serve(async (req) => {
         company: tenant,
 
         zelle_enabled: tenantSettings?.zelle_enabled || false,
+        card_payments_enabled: (await loadInvoicePaymentMethods(supabase, tokenRecord.tenant_id)).stripe,
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -416,6 +418,9 @@ Deno.serve(async (req) => {
         throw new Error('Invalid or expired access link');
       }
 
+      if (!(await loadInvoicePaymentMethods(supabase, tokenRecord.tenant_id)).stripe) {
+        throw new Error('This company does not accept card payments online. Please contact them to pay.');
+      }
       if (!stripeSecretKey) {
         throw new Error('Payment processing is not configured');
       }

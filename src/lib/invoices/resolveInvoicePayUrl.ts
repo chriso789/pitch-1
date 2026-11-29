@@ -32,6 +32,14 @@ export async function resolveInvoicePayUrl(params: {
   const { tenantId, pipelineEntryId, invoiceNumber } = params;
   if (!tenantId || !pipelineEntryId || !invoiceNumber) return null;
 
+  // The company can turn QuickBooks payment links off for its invoices.
+  const { data: methods } = await (supabase as any)
+    .from('tenant_invoice_payment_settings')
+    .select('quickbooks_enabled')
+    .eq('tenant_id', tenantId)
+    .maybeSingle();
+  if (methods && methods.quickbooks_enabled === false) return null;
+
   const { data, error } = await (supabase as any)
     .from('invoice_ar_mirror')
     .select('invoice_link, invoice_link_status, qbo_status')

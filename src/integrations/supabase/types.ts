@@ -63068,6 +63068,30 @@ export type Database = {
           },
         ]
       }
+      tenant_invoice_payment_settings: {
+        Row: {
+          quickbooks_enabled: boolean
+          stripe_enabled: boolean
+          tenant_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          quickbooks_enabled?: boolean
+          stripe_enabled?: boolean
+          tenant_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          quickbooks_enabled?: boolean
+          stripe_enabled?: boolean
+          tenant_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       tenant_pdf_tool_settings: {
         Row: {
           created_at: string

@@ -410,7 +410,7 @@ export const PublicPortalView: React.FC = () => {
                           <p className="text-lg font-bold">${Number(inv.amount || 0).toLocaleString()}</p>
                           <p className="text-sm text-muted-foreground">Balance ${Number(inv.balance || 0).toLocaleString()}</p>
                           {inv.status && <Badge variant="outline">{inv.status}</Badge>}
-                          {Number(inv.balance || 0) > 0 && (
+                          {Number(inv.balance || 0) > 0 && (portalData as any)?.card_payments_enabled !== false && (
                             <Button
                               size="sm"
                               className="mt-2 block ml-auto"
