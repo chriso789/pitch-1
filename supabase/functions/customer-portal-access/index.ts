@@ -21,7 +21,10 @@ Deno.serve(async (req) => {
   const stripeSecretKey = Deno.env.get('STRIPE_SECRET_KEY');
 
   try {
-    const { action, token, project_id, contact_id, message, amount } = await req.json();
+    const body = await req.json();
+    const { token, project_id, contact_id, message, amount } = body;
+    // Link views send only a token; treat that as a validation request.
+    const action = body.action || (token ? 'validate' : undefined);
 
     // Action: Generate new portal access token
     if (action === 'generate') {
@@ -36,15 +39,34 @@ Deno.serve(async (req) => {
         throw new Error('Unauthorized');
       }
 
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('tenant_id')
-        .eq('id', user.id)
-        .single();
+      if (!contact_id) throw new Error('Contact required');
 
-      if (!profile?.tenant_id) {
-        throw new Error('Tenant not found');
+      // Resolve the company from the records themselves, never from the caller's body.
+      const { data: contactRow } = await supabase
+        .from('contacts')
+        .select('id, tenant_id')
+        .eq('id', contact_id)
+        .maybeSingle();
+      if (!contactRow?.tenant_id) throw new Error('Contact not found');
+
+      if (project_id) {
+        const { data: projectRow } = await supabase
+          .from('projects')
+          .select('id, tenant_id, pipeline_entry_id, pipeline_entries(contact_id)')
+          .eq('id', project_id)
+          .maybeSingle();
+        const projectContact = (projectRow as any)?.pipeline_entries?.contact_id;
+        if (!projectRow || projectRow.tenant_id !== contactRow.tenant_id || (projectContact && projectContact !== contact_id)) {
+          throw new Error('Project does not belong to this customer');
+        }
       }
+
+      const userClient = createClient(supabaseUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
+        global: { headers: { Authorization: authHeader } },
+      });
+      const { data: allowed } = await userClient.rpc('caller_belongs_to_tenant', { _tenant_id: contactRow.tenant_id });
+      if (allowed !== true) throw new Error('Unauthorized');
+      const profile = { tenant_id: contactRow.tenant_id as string };
 
       // Generate unique token
       const accessToken = generateToken();
@@ -65,8 +87,8 @@ Deno.serve(async (req) => {
 
       if (insertError) throw insertError;
 
-      const appOrigin = req.headers.get('origin') || getPublicAppUrl();
-      const portalUrl = `${appOrigin}/portal/setup?contact=${contact_id}&token=${accessToken}`;
+      // No-sign-in customer view on the production domain.
+      const portalUrl = `${getPublicAppUrl()}/portal/${accessToken}`;
 
       return new Response(JSON.stringify({
         success: true,
@@ -87,9 +109,9 @@ Deno.serve(async (req) => {
       // Get token record
       const { data: tokenRecord, error: tokenError } = await supabase
         .from('customer_portal_tokens')
-        .select('*, projects(*), contacts(*)')
+        .select('id, tenant_id, project_id, contact_id, expires_at, access_count, contacts(id, first_name, last_name, address_street, address_city, address_state, address_zip)')
         .eq('token', token)
-        .single();
+        .maybeSingle();
 
       if (tokenError || !tokenRecord) {
         return new Response(JSON.stringify({
@@ -147,15 +169,13 @@ Deno.serve(async (req) => {
         ? await supabase
             .from('projects')
             .select(`
-              *,
-              pipeline_entries!inner(
-                *,
-                contacts(*)
-              ),
-              estimates(*)
+              id, name, status, description, start_date, estimated_completion_date, pipeline_entry_id,
+              pipeline_entries!inner(id, contact_id, roof_type, source, lead_type),
+              estimates(id, status, selling_price, created_at)
             `)
             .eq('id', resolvedProjectId)
-            .single()
+            .eq('tenant_id', tokenRecord.tenant_id)
+            .maybeSingle()
         : { data: null as any };
 
       // Get invoices from project_invoices table
@@ -166,7 +186,7 @@ Deno.serve(async (req) => {
       if (project && pipelineEntryId) {
         const { data: enhanced } = await supabase
           .from('enhanced_estimates')
-          .select('id, selling_price, material_cost, labor_cost, line_items, property_details, pipeline_entry_id, updated_at')
+          .select('id, selling_price, line_items, updated_at')
           .eq('pipeline_entry_id', pipelineEntryId)
           .order('updated_at', { ascending: false })
           .limit(1)
@@ -178,10 +198,6 @@ Deno.serve(async (req) => {
               ...(project.estimates?.[0] || {}),
               id: enhanced.id,
               selling_price: enhanced.selling_price,
-              material_cost: enhanced.material_cost,
-              labor_cost: enhanced.labor_cost,
-              line_items: enhanced.line_items,
-              property_details: enhanced.property_details,
             },
             ...((project.estimates || []).slice(1)),
           ];
@@ -208,41 +224,77 @@ Deno.serve(async (req) => {
         };
       }
       
-      const { data: invoices } = await supabase
-        .from('project_invoices')
-        .select('*')
-        .eq('pipeline_entry_id', pipelineEntryId)
-        .order('created_at', { ascending: false });
+      const project_entry = pipelineEntryId || null;
+      const tid = tokenRecord.tenant_id;
+      const none = { data: [] as any[] };
 
-      // Get payments from project_payments table
-      const { data: projectPayments } = await supabase
-        .from('project_payments')
-        .select('*')
-        .eq('pipeline_entry_id', pipelineEntryId)
-        .order('payment_date', { ascending: false });
+      const { data: customerEstimates } = project_entry
+        ? await supabase
+            .from('enhanced_estimates')
+            .select('id, estimate_number, display_name, status, selling_price, created_at')
+            .eq('tenant_id', tid)
+            .eq('pipeline_entry_id', project_entry)
+            .not('status', 'in', '(draft,preview)')
+            .order('created_at', { ascending: false })
+        : none;
 
-      // Get payment links
-      const { data: paymentLinks } = await supabase
-        .from('payment_links')
-        .select('*')
-        .eq('project_id', resolvedProjectId)
-        .eq('status', 'active')
-        .order('created_at', { ascending: false });
+      const { data: invoices } = project_entry
+        ? await supabase
+            .from('project_invoices')
+            .select('id, invoice_number, amount, balance, status, due_date, sent_at, created_at')
+            .eq('tenant_id', tid)
+            .eq('pipeline_entry_id', project_entry)
+            .neq('status', 'draft')
+            .order('created_at', { ascending: false })
+        : none;
 
-      // Get customer messages
-      const { data: messages } = await supabase
-        .from('customer_messages')
-        .select('*')
-        .eq('project_id', resolvedProjectId)
-        .order('created_at', { ascending: true });
+      const { data: projectPayments } = project_entry
+        ? await supabase
+            .from('project_payments')
+            .select('id, amount, payment_date, created_at')
+            .eq('tenant_id', tid)
+            .eq('pipeline_entry_id', project_entry)
+            .order('payment_date', { ascending: false })
+        : none;
 
-      // Get documents (excluding internal)
-      const { data: documents } = await supabase
-        .from('documents')
-        .select('*')
-        .eq('pipeline_entry_id', pipelineEntryId)
-        .not('document_type', 'ilike', '%internal%')
-        .order('created_at', { ascending: false });
+      const { data: paymentLinks } = resolvedProjectId
+        ? await supabase
+            .from('payment_links')
+            .select('id, stripe_payment_link_url, amount, currency, description, status, created_at')
+            .eq('tenant_id', tid)
+            .eq('project_id', resolvedProjectId)
+            .eq('status', 'active')
+            .order('created_at', { ascending: false })
+        : none;
+
+      const { data: messages } = resolvedProjectId
+        ? await supabase
+            .from('customer_messages')
+            .select('id, sender_type, message, created_at')
+            .eq('tenant_id', tid)
+            .eq('project_id', resolvedProjectId)
+            .order('created_at', { ascending: true })
+        : none;
+
+      // Only customer-facing document types; costs, invoices from suppliers and internal files stay private.
+      const CUSTOMER_DOC_TYPES = ['estimate', 'contract', 'signed_contract', 'change_order', 'completion_certificate', 'permit', 'notice_of_commencement', 'warranty', 'proposal'];
+      const { data: documents } = project_entry
+        ? await supabase
+            .from('documents')
+            .select('id, filename, document_type, created_at')
+            .eq('tenant_id', tid)
+            .eq('pipeline_entry_id', project_entry)
+            .in('document_type', CUSTOMER_DOC_TYPES)
+            .order('created_at', { ascending: false })
+        : none;
+
+      const estimatesOut = (customerEstimates || []).map((e: any) => ({
+        id: e.id,
+        name: e.display_name || e.estimate_number || 'Estimate',
+        total_amount: Number(e.selling_price || 0),
+        status: e.status,
+        created_at: e.created_at,
+      }));
 
       // Get project photos with signed URLs
       let photos: any[] = [];
@@ -250,6 +302,7 @@ Deno.serve(async (req) => {
         const { data: photoRows } = await supabase
           .from('project_photos')
           .select('id, filename, storage_path, phase, ai_description, capture_timestamp, created_at')
+          .eq('tenant_id', tokenRecord.tenant_id)
           .eq('project_id', resolvedProjectId)
           .order('created_at', { ascending: false });
 
@@ -288,6 +341,8 @@ Deno.serve(async (req) => {
         success: true,
         project,
         contact: tokenRecord.contacts,
+        estimates: estimatesOut,
+        milestones: [],
         invoices: invoices || [],
         payments: projectPayments || [],
         payment_links: paymentLinks || [],
@@ -352,7 +407,7 @@ Deno.serve(async (req) => {
       // Validate token
       const { data: tokenRecord, error: tokenError } = await supabase
         .from('customer_portal_tokens')
-        .select('*, projects(*), contacts(*)')
+        .select('*, projects(name), contacts(email, first_name, last_name)')
         .eq('token', token)
         .gt('expires_at', new Date().toISOString())
         .single();
@@ -376,8 +431,20 @@ Deno.serve(async (req) => {
       const contactEmail = tokenRecord.contacts?.email;
       const paymentAmount = amount || 0;
 
-      if (paymentAmount <= 0) {
+      if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
         throw new Error('Invalid payment amount');
+      }
+
+      // The customer cannot choose an amount above what is actually owed on their sent invoices.
+      const { data: projForBalance } = tokenRecord.project_id
+        ? await supabase.from('projects').select('pipeline_entry_id').eq('id', tokenRecord.project_id).eq('tenant_id', tokenRecord.tenant_id).maybeSingle()
+        : { data: null as any };
+      const { data: openInvoices } = projForBalance?.pipeline_entry_id
+        ? await supabase.from('project_invoices').select('balance, status').eq('tenant_id', tokenRecord.tenant_id).eq('pipeline_entry_id', projForBalance.pipeline_entry_id).neq('status', 'draft')
+        : { data: [] as any[] };
+      const owed = (openInvoices || []).reduce((sum: number, i: any) => sum + Math.max(0, Number(i.balance || 0)), 0);
+      if (paymentAmount > owed + 0.005) {
+        throw new Error('Payment amount is more than the balance due');
       }
 
       // Create or get Stripe customer

@@ -60,6 +60,15 @@ interface PortalData {
     status: string;
     created_at: string;
   }>;
+  invoices?: Array<{
+    id: string;
+    invoice_number: string | null;
+    amount: number | null;
+    balance: number | null;
+    status: string | null;
+    due_date: string | null;
+    created_at: string;
+  }>;
   milestones: Array<{
     id: string;
     name: string;
@@ -100,8 +109,9 @@ export const PublicPortalView: React.FC = () => {
         body: { token: shareToken },
       });
 
-      if (fetchError) throw fetchError;
-      if (!data) throw new Error('Portal not found');
+      if (fetchError || !data?.success) {
+        throw new Error(data?.error || 'This link is invalid or has expired. Please ask your contractor for a new one.');
+      }
 
       setPortalData(data);
 
@@ -154,7 +164,11 @@ export const PublicPortalView: React.FC = () => {
     );
   }
 
-  const { contact, project, photos, estimates, milestones } = portalData;
+  const { contact, project } = portalData;
+  const photos = portalData.photos || [];
+  const estimates = portalData.estimates || [];
+  const milestones = portalData.milestones || [];
+  const invoices = portalData.invoices || [];
 
   const getProgressPercentage = () => {
     if (!milestones || milestones.length === 0) return 0;
@@ -349,6 +363,35 @@ export const PublicPortalView: React.FC = () => {
                             ${estimate.total_amount.toLocaleString()}
                           </p>
                           <Badge variant="outline">{estimate.status}</Badge>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="mt-4">
+              <CardHeader>
+                <CardTitle className="text-lg">Invoices</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {invoices.length === 0 ? (
+                  <p className="text-center py-6 text-muted-foreground">No invoices yet</p>
+                ) : (
+                  <div className="space-y-3">
+                    {invoices.map((inv) => (
+                      <div key={inv.id} className="flex items-center justify-between p-4 rounded-lg border">
+                        <div>
+                          <h4 className="font-medium">Invoice {inv.invoice_number || ''}</h4>
+                          <p className="text-sm text-muted-foreground">
+                            {inv.due_date ? `Due ${format(new Date(inv.due_date), 'MMM d, yyyy')}` : formatDistanceToNow(new Date(inv.created_at), { addSuffix: true })}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-lg font-bold">${Number(inv.amount || 0).toLocaleString()}</p>
+                          <p className="text-sm text-muted-foreground">Balance ${Number(inv.balance || 0).toLocaleString()}</p>
+                          {inv.status && <Badge variant="outline">{inv.status}</Badge>}
                         </div>
                       </div>
                     ))}
