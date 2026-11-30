@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { calculateCompanyLeadFee, type LeadGenerationType } from '@/lib/commission-calculator';
+import { calculateRepCommission, hasProfitCenterData as checkProfitCenterData, isContractCommissionStructure } from '@/lib/estimates/profitCenter';
 import { useCompanyLeadFeeRate } from '@/hooks/useCompanyLeadFeeRate';
 import { InvoiceUploadCard } from '@/components/production/InvoiceUploadCard';
 import { BudgetTracker } from '@/features/projects/components/BudgetTracker';
@@ -368,7 +369,7 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
   const commissionRate = salesRepData?.commission_rate ?? 50;
   const commissionStructure = (salesRepData as any)?.commission_structure as string | null;
   const commissionStructureLabel =
-    commissionStructure === 'percent_of_contract' ? 'Percent of Contract'
+    isContractCommissionStructure(commissionStructure) ? 'Percent of Contract'
     : commissionStructure === 'profit_split' ? 'Profit Split'
     : commissionStructure
       ? commissionStructure.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
@@ -476,13 +477,13 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
   // Total cost = materials + labor + percentage overhead + company lead fee + other charges
   const totalCost = effectiveMaterialCost + effectiveLaborCost + overheadAmount + companyLeadFeeAmount + otherChargesTotal;
   const grossProfit = preTaxSellingPrice - totalCost;
-  // Percent-of-contract reps are paid on the contract price, not the gross profit
-  const isContractCommission =
-    commissionStructure === 'percentage_contract_price' ||
-    commissionStructure === 'percent_of_contract' ||
-    commissionStructure === 'sales_percentage';
-  const commissionBase = isContractCommission ? preTaxSellingPrice : grossProfit;
-  const repCommission = commissionBase * (commissionRate / 100);
+  // Percent-of-contract reps are paid on the contract price, not the gross profit.
+  const repCommission = calculateRepCommission({
+    preTaxSellingPrice,
+    grossProfit,
+    commissionRate,
+    commissionStructure,
+  });
   const companyNet = grossProfit - repCommission;
   const profitMargin = preTaxSellingPrice > 0 ? (grossProfit / preTaxSellingPrice) * 100 : 0;
 
@@ -502,7 +503,13 @@ const ProfitCenterPanel: React.FC<ProfitCenterPanelProps> = ({
     return bTime - aTime;
   });
 
-  const hasValidData = sellingPrice > 0 && (originalMaterialCost > 0 || originalLaborCost > 0);
+  const hasValidData = checkProfitCenterData({
+    sellingPrice,
+    originalMaterialCost,
+    originalLaborCost,
+    actualMaterialCost,
+    actualLaborCost,
+  });
 
   const handleInvoiceSuccess = () => {
     queryClient.invalidateQueries({ queryKey: ['pipeline-invoices', pipelineEntryId] });
