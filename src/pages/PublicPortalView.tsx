@@ -18,6 +18,8 @@ import {
   CheckCircle,
   Clock,
   DollarSign,
+  Landmark,
+  CreditCard,
   FileText,
   Home,
   Lock,
@@ -29,6 +31,8 @@ import {
 import { formatDistanceToNow, format } from 'date-fns';
 
 interface PortalData {
+  card_payments_enabled?: boolean;
+  bank_payments_enabled?: boolean;
   contact: {
     id: string;
     first_name: string;
@@ -63,6 +67,7 @@ interface PortalData {
   invoices?: Array<{
     id: string;
     invoice_number: string | null;
+    quickbooks_payment_url?: string | null;
     amount: number | null;
     balance: number | null;
     status: string | null;
@@ -85,12 +90,12 @@ export const PublicPortalView: React.FC = () => {
   const { toast } = useToast();
   const [payingInvoiceId, setPayingInvoiceId] = useState<string | null>(null);
 
-  const payInvoice = async (invoiceId: string, balance: number) => {
+  const payInvoice = async (invoiceId: string, balance: number, paymentMethod: 'card' | 'us_bank_account') => {
     if (!shareToken) return;
     setPayingInvoiceId(invoiceId);
     try {
       const { data, error: payError } = await supabase.functions.invoke('customer-portal-access', {
-        body: { action: 'request_payment_link', token: shareToken, invoice_id: invoiceId, amount: balance },
+        body: { action: 'request_payment_link', token: shareToken, invoice_id: invoiceId, amount: balance, payment_method: paymentMethod },
       });
       if (payError || !data?.success || !data?.payment_link_url) {
         throw new Error(data?.error || 'Online payment is not available right now. Please contact your contractor.');
@@ -286,7 +291,7 @@ export const PublicPortalView: React.FC = () => {
               <Camera className="h-4 w-4" />
               <span className="hidden sm:inline">Photos</span>
             </TabsTrigger>
-            <TabsTrigger value="estimates" className="gap-2">
+            <TabsTrigger value="estimates" aria-label="Estimates and invoices" className="gap-2">
               <DollarSign className="h-4 w-4" />
               <span className="hidden sm:inline">Estimates</span>
             </TabsTrigger>
@@ -368,7 +373,7 @@ export const PublicPortalView: React.FC = () => {
                     {estimates.map((estimate) => (
                       <div
                         key={estimate.id}
-                        className="flex items-center justify-between p-4 rounded-lg border"
+                        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 rounded-lg border"
                       >
                         <div>
                           <h4 className="font-medium">{estimate.name}</h4>
@@ -399,7 +404,7 @@ export const PublicPortalView: React.FC = () => {
                 ) : (
                   <div className="space-y-3">
                     {invoices.map((inv) => (
-                      <div key={inv.id} className="flex items-center justify-between p-4 rounded-lg border">
+                      <div key={inv.id} className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 rounded-lg border">
                         <div>
                           <h4 className="font-medium">Invoice {inv.invoice_number || ''}</h4>
                           <p className="text-sm text-muted-foreground">
@@ -410,15 +415,30 @@ export const PublicPortalView: React.FC = () => {
                           <p className="text-lg font-bold">${Number(inv.amount || 0).toLocaleString()}</p>
                           <p className="text-sm text-muted-foreground">Balance ${Number(inv.balance || 0).toLocaleString()}</p>
                           {inv.status && <Badge variant="outline">{inv.status}</Badge>}
-                          {Number(inv.balance || 0) > 0 && (portalData as any)?.card_payments_enabled !== false && (
+                          {Number(inv.balance || 0) > 0 && (
+                            <div className="mt-2 flex flex-wrap justify-end gap-2">
+                            {inv.quickbooks_payment_url && (
+                              <Button size="sm" variant="outline" asChild>
+                                <a href={inv.quickbooks_payment_url}><Landmark className="mr-2 h-4 w-4" />Pay via QuickBooks</a>
+                              </Button>
+                            )}
+                            {portalData?.bank_payments_enabled === true && (
+                              <Button size="sm" variant="outline" disabled={payingInvoiceId !== null}
+                                onClick={() => payInvoice(inv.id, Number(inv.balance), 'us_bank_account')}>
+                                <Landmark className="mr-2 h-4 w-4" />{payingInvoiceId === inv.id ? 'Opening…' : 'Pay by bank (Stripe)'}
+                              </Button>
+                            )}
+                            {portalData?.card_payments_enabled === true && (
                             <Button
                               size="sm"
-                              className="mt-2 block ml-auto"
+                              className="inline-flex"
                               disabled={payingInvoiceId !== null}
-                              onClick={() => payInvoice(inv.id, Number(inv.balance))}
+                              onClick={() => payInvoice(inv.id, Number(inv.balance), 'card')}
                             >
-                              {payingInvoiceId === inv.id ? 'Opening…' : `Pay $${Number(inv.balance).toLocaleString()}`}
+                              <CreditCard className="mr-2 h-4 w-4" />{payingInvoiceId === inv.id ? 'Opening…' : 'Pay by card'}
                             </Button>
+                            )}
+                            </div>
                           )}
                         </div>
                       </div>

@@ -195,7 +195,7 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
 
   let stripeLink: string | null = null;
   const balanceDue = Number(invoice.balance ?? invoice.amount ?? 0);
-  if (payMethods.stripe && balanceDue > 0) {
+  if ((payMethods.stripe || payMethods.stripeBank) && balanceDue > 0) {
     try {
       stripeLink = await createStripeInvoicePaymentLink(service, {
         tenantId,
@@ -305,9 +305,9 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
             </td></tr>
           </table>
           <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${brandColor};border-radius:6px">
-            <a href="${primaryHref}" style="display:inline-block;padding:14px 24px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700">${qboLink ? "Pay invoice" : "View invoice"}</a>
+            <a href="${primaryHref}" style="display:inline-block;padding:14px 24px;color:#ffffff;text-decoration:none;font-size:16px;font-weight:700">${qboLink ? "Pay via QuickBooks" : "View invoice"}</a>
           </td></tr></table>
-          ${safeStripeHref ? `<p style="margin:14px 0 0;font-size:15px"><a href="${safeStripeHref}" style="color:${brandColor};font-weight:700;text-decoration:underline">Pay by card</a></p>` : ""}
+          ${safeStripeHref ? `<p style="margin:14px 0 0;font-size:15px"><a href="${safeStripeHref}" style="color:${brandColor};font-weight:700;text-decoration:underline">Pay via Stripe</a></p>` : ""}
           ${secondaryHref ? `<p style="margin:16px 0 0;font-size:14px"><a href="${secondaryHref}" style="color:${brandColor};font-weight:600;text-decoration:underline">View invoice PDF</a></p>` : ""}
         </td></tr>
         <tr><td style="padding:22px 34px;background:#f7f9fa;border-top:1px solid #e3e8ec">
@@ -327,7 +327,7 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
       `Total: ${money(total)}  Balance: ${money(balance)}`,
       due ? `Due: ${due}` : "",
       `Open: ${primaryHref}`,
-      stripeLink ? `Pay by card: ${stripeLink}` : "",
+      stripeLink ? `Pay via Stripe: ${stripeLink}` : "",
       secondaryHref ? `View invoice: ${secondaryHref}` : "",
       `— ${tenantName}`,
     ].filter(Boolean).join("\n");
@@ -402,7 +402,7 @@ export async function handleInvoiceShare(req: Request): Promise<Response> {
     introSms || `${tenantName}: Invoice ${invoice.invoice_number}`,
     `Balance ${money(balance)}${due ? ` due ${due}` : ""}`,
     primaryLink,
-    stripeLink ? `Pay by card: ${stripeLink}` : "",
+    stripeLink ? `Pay via Stripe: ${stripeLink}` : "",
   ].join(" — ");
 
   const smsRes = await fetch(`${SUPABASE_URL}/functions/v1/telnyx-send-sms`, {

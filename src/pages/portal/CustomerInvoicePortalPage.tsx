@@ -311,7 +311,7 @@ export default function CustomerInvoicePortalPage() {
                     onClick={handlePay}
                     disabled={paying}
                   >
-                    {paying ? "Opening secure payment…" : "Pay Invoice"}
+                    {paying ? "Opening secure payment…" : "Pay via QuickBooks"}
                     <ExternalLink className="ml-2 h-4 w-4" />
                   </Button>
                   <p className="text-xs text-muted-foreground text-center">

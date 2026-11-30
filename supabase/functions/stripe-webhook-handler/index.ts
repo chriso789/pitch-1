@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import Stripe from "npm:stripe@14.21.0";
 import { corsHeaders } from '../_shared/cors.ts';
+import { checkoutHasSettled } from '../_shared/payments/payment-policy.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') as string, {
   apiVersion: '2023-10-16',
@@ -8,8 +9,8 @@ const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') as string, {
 });
 
 const webhookSecret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
-const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -27,7 +28,7 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.text();
-    const event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
+    const event = await stripe.webhooks.constructEventAsync(body, signature, webhookSecret);
     
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
@@ -52,15 +53,16 @@ Deno.serve(async (req) => {
 
     // Handle different event types
     switch (event.type) {
+      case 'checkout.session.async_payment_succeeded':
       case 'checkout.session.completed': {
         const session = event.data.object as Stripe.Checkout.Session;
-        await handleCheckoutCompleted(supabase, session, tenantId);
+        await handleCheckoutCompleted(supabase, session, tenantId, event.id);
         break;
       }
       
       case 'payment_intent.succeeded': {
         const paymentIntent = event.data.object as Stripe.PaymentIntent;
-        await handlePaymentSucceeded(supabase, paymentIntent, tenantId);
+        await handlePaymentSucceeded(supabase, paymentIntent, tenantId, event.id);
         break;
       }
       
@@ -143,8 +145,11 @@ Deno.serve(async (req) => {
 async function handleCheckoutCompleted(
   supabase: any,
   session: Stripe.Checkout.Session,
-  tenantId: string
+  tenantId: string,
+  eventId: string,
 ) {
+  // Checkout completion is not settlement for delayed ACH payments.
+  if (!checkoutHasSettled(session)) return;
   const metadata = session.metadata || {};
   const paymentId = metadata.payment_id;
   const invoiceId = metadata.invoice_id;
@@ -171,63 +176,43 @@ async function handleCheckoutCompleted(
     await supabase
       .from('payment_links')
       .update({ status: 'completed', updated_at: new Date().toISOString() })
-      .eq('stripe_payment_link_id', stripePaymentLinkId);
+      .eq('stripe_payment_link_id', stripePaymentLinkId)
+      .eq('tenant_id', tenantId);
     
     console.log('Payment link completed:', stripePaymentLinkId);
   }
 
-  // Record in project_payments and update invoice if we have invoice context
   if (invoiceId && pipelineEntryId && tenantId) {
-    const amountPaid = (session.amount_total || 0) / 100; // Convert cents to dollars
-
-    // Insert project_payment
-    const { error: paymentInsertError } = await supabase
-      .from('project_payments')
-      .insert({
-        tenant_id: tenantId,
-        pipeline_entry_id: pipelineEntryId,
-        invoice_id: invoiceId,
-        amount: amountPaid,
-        payment_method: 'stripe',
-        reference_number: session.payment_intent || session.id,
-        payment_date: new Date().toISOString(),
-        notes: `Stripe payment - ${session.customer_details?.email || 'online'}`,
-        created_by: metadata.created_by || null,
-      });
-
-    if (paymentInsertError) {
-      console.error('Error recording project payment:', paymentInsertError);
-    } else {
-      console.log('Project payment recorded for invoice:', invoiceId, 'amount:', amountPaid);
-    }
-
-    // Update invoice balance and status
-    const { data: invoice } = await supabase
-      .from('project_invoices')
-      .select('amount, balance')
-      .eq('id', invoiceId)
-      .single();
-
-    if (invoice) {
-      const newBalance = Math.max(0, Number(invoice.balance) - amountPaid);
-      const newStatus = newBalance === 0 ? 'paid' : 'partial';
-      
-      await supabase
-        .from('project_invoices')
-        .update({ balance: newBalance, status: newStatus })
-        .eq('id', invoiceId);
-
-      console.log('Invoice updated:', invoiceId, 'new balance:', newBalance, 'status:', newStatus);
-    }
+    const intentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
+    if (session.currency !== 'usd' || !intentId) throw new Error('Invalid invoice settlement');
+    await recordInvoiceSettlement(supabase, metadata, intentId, session.amount_total || 0, eventId);
   }
+}
+
+async function recordInvoiceSettlement(supabase: any, metadata: Record<string, string>, intentId: string, amountCents: number, eventId: string) {
+  const { error } = await supabase.rpc('record_stripe_invoice_settlement', {
+    p_tenant_id: metadata.tenant_id,
+    p_invoice_id: metadata.invoice_id,
+    p_pipeline_entry_id: metadata.pipeline_entry_id,
+    p_connected_account: metadata.connected_account,
+    p_payment_intent_id: intentId,
+    p_amount_cents: amountCents,
+    p_event_id: eventId,
+  });
+  if (error) throw new Error(`Invoice settlement failed: ${error.message}`);
 }
 
 async function handlePaymentSucceeded(
   supabase: any,
   paymentIntent: Stripe.PaymentIntent,
-  tenantId: string
+  tenantId: string,
+  eventId: string,
 ) {
   const metadata = paymentIntent.metadata || {};
+  if (metadata.invoice_id && metadata.pipeline_entry_id && metadata.connected_account) {
+    if (paymentIntent.status !== 'succeeded' || paymentIntent.currency !== 'usd') throw new Error('Invalid invoice settlement');
+    await recordInvoiceSettlement(supabase, metadata, paymentIntent.id, paymentIntent.amount_received, eventId);
+  }
   const paymentId = metadata.payment_id;
 
   if (paymentId) {

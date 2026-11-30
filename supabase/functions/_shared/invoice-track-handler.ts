@@ -5,6 +5,8 @@
 // GET ?d=<delivery_id>&k=view  -> records "invoice_viewed", returns branded-viewer data + a short-lived PDF URL
 // The first open notifies the rep assigned to the project.
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { createStripeInvoicePaymentLink, loadApprovedStripeMethods, loadInvoicePaymentMethods } from "./payments/invoice-payment-methods.ts";
+import { safeQuickBooksPayUrl } from "./payments/payment-policy.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -36,7 +38,7 @@ export async function handleInvoiceTrack(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const d = url.searchParams.get("d") ?? "";
   const k = url.searchParams.get("k") ?? "open";
-  if (!UUID_RE.test(d) || !["open", "pdf", "pay", "view"].includes(k)) {
+  if (!UUID_RE.test(d) || !["open", "pdf", "pay", "stripe", "view"].includes(k)) {
     return k === "open" ? pixel() : text("Link not found");
   }
 
@@ -50,7 +52,7 @@ export async function handleInvoiceTrack(req: Request): Promise<Response> {
 
   const { data: invoice } = await service
     .from("project_invoices")
-    .select("id, tenant_id, pipeline_entry_id, invoice_number")
+    .select("id, tenant_id, pipeline_entry_id, invoice_number, balance, amount, status")
     .eq("id", delivery.pitch_invoice_id)
     .eq("tenant_id", delivery.tenant_id)
     .maybeSingle();
@@ -69,7 +71,7 @@ export async function handleInvoiceTrack(req: Request): Promise<Response> {
     project_id: delivery.project_id,
     pitch_invoice_id: delivery.pitch_invoice_id,
     contact_id: delivery.contact_id,
-    event_type: k === "pay" ? "payment_link_clicked" : "invoice_viewed",
+    event_type: k === "pay" || k === "stripe" ? "payment_link_clicked" : "invoice_viewed",
     actor_type: "customer",
     delivery_provider: "resend",
     metadata: {
@@ -107,18 +109,30 @@ export async function handleInvoiceTrack(req: Request): Promise<Response> {
   if (k === "open") return pixel();
   if (!invoice) return k === "view" ? json({ ok: false, error: "invoice_not_found" }, 404) : text("Invoice not found");
 
-  if (k === "pay") {
-    const { data: mirror } = await service
-      .from("invoice_ar_mirror")
-      .select("invoice_link, invoice_link_status, qbo_status")
-      .eq("tenant_id", delivery.tenant_id)
-      .eq("project_id", invoice.pipeline_entry_id)
-      .eq("doc_number", invoice.invoice_number)
-      .maybeSingle();
-    const link = (mirror as any)?.invoice_link as string | undefined;
-    if (link && (mirror as any).invoice_link_status === "available" && link.startsWith("https://")) {
-      return Response.redirect(link, 302);
-    }
+  const payable = Number(invoice.balance ?? 0) > 0 && !['draft', 'paid', 'void', 'voided', 'cancelled', 'canceled'].includes(String(invoice.status));
+  let methods;
+  try { methods = await loadInvoicePaymentMethods(service, delivery.tenant_id); }
+  catch { return text('Payment options are temporarily unavailable', 503); }
+  const { data: mirror } = methods.quickbooks && payable
+    ? await service.from('invoice_ar_mirror').select('invoice_link, invoice_link_status, qbo_status')
+        .eq('tenant_id', delivery.tenant_id).eq('project_id', invoice.pipeline_entry_id)
+        .eq('doc_number', invoice.invoice_number).maybeSingle()
+    : { data: null };
+  const qboUrl = mirror?.invoice_link_status === 'available' && !['void', 'voided', 'paid'].includes(String(mirror.qbo_status).toLowerCase())
+    ? safeQuickBooksPayUrl(mirror?.invoice_link) : null;
+  const redirect = (destination: string) => new Response(null, { status: 302, headers: { ...publicHeaders, Location: destination, 'Cache-Control': 'no-store' } });
+  if (k === 'pay') return qboUrl ? redirect(qboUrl) : text('Please contact your contractor for payment options', 409);
+  if (k === 'stripe') {
+    const method = url.searchParams.get('method');
+    if (!payable || (method !== 'card' && method !== 'us_bank_account') || !invoice.pipeline_entry_id) return text('Payment option unavailable', 409);
+    try {
+      const link = await createStripeInvoicePaymentLink(service, {
+        tenantId: delivery.tenant_id,
+        invoice: { id: invoice.id, invoice_number: String(invoice.invoice_number), pipeline_entry_id: invoice.pipeline_entry_id },
+        amount: Number(invoice.balance), contactId: delivery.contact_id, source: 'invoice_viewer', method,
+      });
+      return link ? redirect(link) : text('This payment method is not enabled and approved for your contractor', 409);
+    } catch { return text('Payment is temporarily unavailable. Please contact your contractor.', 503); }
   }
 
   const safeNumber = String(invoice.invoice_number).replace(/[^A-Za-z0-9_-]/g, "_");
@@ -143,6 +157,19 @@ export async function handleInvoiceTrack(req: Request): Promise<Response> {
         .eq("tenant_id", delivery.tenant_id)
         .maybeSingle(),
     ]);
+    let stripeMethods: string[] = [];
+    if (payable) {
+      try { stripeMethods = (await loadApprovedStripeMethods(service, delivery.tenant_id)).methods; }
+      catch (error) { console.error('Unable to verify invoice payment availability', error); }
+    }
+    const paymentUrl = (kind: string, method?: string) => {
+      const destination = new URL(`${SUPABASE_URL}/functions/v1/email-api`);
+      destination.searchParams.set('__route', '/invoice/track');
+      destination.searchParams.set('d', d);
+      destination.searchParams.set('k', kind);
+      if (method) destination.searchParams.set('method', method);
+      return destination.href;
+    };
     return json({
       ok: true,
       invoice: {
@@ -152,6 +179,9 @@ export async function handleInvoiceTrack(req: Request): Promise<Response> {
         due_date: invoiceDetails?.due_date ?? null,
         status: invoiceDetails?.status ?? null,
         pdf_url: signed.signedUrl,
+        quickbooks_payment_url: qboUrl ? paymentUrl("pay") : null,
+        stripe_card_payment_url: stripeMethods.includes("card") ? paymentUrl("stripe", "card") : null,
+        stripe_bank_payment_url: stripeMethods.includes("us_bank_account") ? paymentUrl("stripe", "us_bank_account") : null,
       },
       tenant: {
         name: tenant?.name ?? "Your contractor",

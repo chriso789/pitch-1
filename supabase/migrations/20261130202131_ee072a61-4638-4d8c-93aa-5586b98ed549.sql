@@ -1,0 +1,1 @@
+ALTER TABLE public.tenant_invoice_payment_settings ADD COLUMN stripe_bank_enabled boolean NOT NULL DEFAULT false; COMMENT ON COLUMN public.tenant_invoice_payment_settings.stripe_bank_enabled IS 'Explicit company opt-in for Stripe US bank account payments; runtime also requires an active connected-account ACH capability.';

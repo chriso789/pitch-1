@@ -1,5 +1,11 @@
 # Roadmap
 
+## Contractor bank payment options (2026-11-30)
+- [x] Add opt-in Stripe bank payments with live connected-account capability checks; preserve contractor-controlled QuickBooks hosted payments
+- [x] Show approved options on customer invoice pages, emails/texts and the public portal; use one-use destination-charge links and a service-only, locked/idempotent settlement action that does not mark pending ACH paid
+- [x] 29 invoice/policy tests and four Edge Function settings tests pass; desktop and 390px phone fixtures verify both providers, bank-selection payload, disabled-method hiding and failure display; invalid token and unsigned webhook rejected; preview build OK
+- [ ] Live settings-save → customer checkout → settled invoice read-back — BLOCKED: external Supabase sign-in unavailable and zero active customer portal links; no real payment attempted
+
 ## Mobile estimate reordering (2026-11-29)
 - [x] Add large Move up/Move down controls to phone item cards, using the existing persisted estimate ordering and preserving all other sections
 - [x] Verify phone-mode controls and saved callback with interaction tests; six reorder checks pass, physical-device testing not performed

@@ -1,10 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 import { corsHeaders } from '../_shared/cors.ts';
 import { getPublicAppUrl } from "../_shared/public-app-url.ts";
-import { loadInvoicePaymentMethods } from "../_shared/payments/invoice-payment-methods.ts";
+import { loadInvoicePaymentMethods, loadApprovedStripeMethods, createStripeInvoicePaymentLink } from "../_shared/payments/invoice-payment-methods.ts";
+import { safeQuickBooksPayUrl } from '../_shared/payments/payment-policy.ts';
 
-const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
+const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
 function generateToken(): string {
   const bytes = new Uint8Array(32);
@@ -338,13 +339,28 @@ Deno.serve(async (req) => {
         .eq('id', tokenRecord.tenant_id)
         .single();
 
+      const paymentMethods = await loadInvoicePaymentMethods(supabase, tid);
+      let stripeMethods: string[] = [];
+      try { stripeMethods = (await loadApprovedStripeMethods(supabase, tid)).methods; }
+      catch (error) { console.error('Unable to verify Stripe availability', error); }
+      const { data: qboInvoices } = project_entry && paymentMethods.quickbooks
+        ? await supabase.from('invoice_ar_mirror')
+            .select('doc_number, invoice_link, invoice_link_status, qbo_status')
+            .eq('tenant_id', tid).eq('project_id', project_entry)
+        : { data: [] };
+      const customerInvoices = (invoices || []).map((invoice: any) => {
+        const mirror = qboInvoices?.find((row: any) => row.doc_number === invoice.invoice_number &&
+          row.invoice_link_status === 'available' && !['void', 'voided', 'paid'].includes(String(row.qbo_status).toLowerCase()));
+        return { ...invoice, quickbooks_payment_url: Number(invoice.balance) > 0 ? safeQuickBooksPayUrl(mirror?.invoice_link) : null };
+      });
+
       return new Response(JSON.stringify({
         success: true,
         project,
         contact: tokenRecord.contacts,
         estimates: estimatesOut,
         milestones: [],
-        invoices: invoices || [],
+        invoices: customerInvoices,
         payments: projectPayments || [],
         payment_links: paymentLinks || [],
         messages: messages || [],
@@ -353,7 +369,8 @@ Deno.serve(async (req) => {
         company: tenant,
 
         zelle_enabled: tenantSettings?.zelle_enabled || false,
-        card_payments_enabled: (await loadInvoicePaymentMethods(supabase, tokenRecord.tenant_id)).stripe,
+        card_payments_enabled: stripeMethods.includes('card'),
+        bank_payments_enabled: stripeMethods.includes('us_bank_account'),
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -418,40 +435,21 @@ Deno.serve(async (req) => {
         throw new Error('Invalid or expired access link');
       }
 
-      if (!(await loadInvoicePaymentMethods(supabase, tokenRecord.tenant_id)).stripe) {
-        throw new Error('This company does not accept card payments online. Please contact them to pay.');
-      }
-      if (!stripeSecretKey) {
-        throw new Error('Payment processing is not configured');
+      const method = body.payment_method ?? 'card';
+      if (method !== 'card' && method !== 'us_bank_account') throw new Error('Invalid payment method');
+      if (!stripeSecretKey) throw new Error('Payment processing is not configured');
+      const { connected: connectedAccount, methods } = await loadApprovedStripeMethods(supabase, tokenRecord.tenant_id);
+      if (!connectedAccount || !methods.includes(method)) {
+        throw new Error('This payment method is not enabled and approved for this company. Please contact them to pay.');
       }
 
-      // Dynamic import of Stripe
-      const { default: Stripe } = await import('npm:stripe@14.21.0');
-      const stripe = new Stripe(stripeSecretKey, {
-        apiVersion: '2023-10-16',
-        httpClient: Stripe.createFetchHttpClient(),
-      });
-
-      // Each company is paid into its own connected Stripe account, never the platform's.
-      const { data: tenantStripe } = await supabase
-        .from('tenant_stripe_accounts')
-        .select('stripe_account_id, charges_enabled')
-        .eq('tenant_id', tokenRecord.tenant_id)
-        .maybeSingle();
-      if (!tenantStripe?.stripe_account_id || !tenantStripe.charges_enabled) {
-        throw new Error('Online card payments are not set up for this company yet. Please contact them to pay.');
-      }
-      const connectedAccount = tenantStripe.stripe_account_id as string;
-
-      const projectName = tokenRecord.projects?.name || 'Project Payment';
-      const contactEmail = tokenRecord.contacts?.email;
       const paymentAmount = amount || 0;
 
       if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
         throw new Error('Invalid payment amount');
       }
 
-      // Card payments are always tied to one sent invoice of this customer's project,
+      // All payments are tied to one sent invoice of this customer's project,
       // so the Stripe webhook can record the payment against it and lower its balance.
       if (typeof invoice_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(invoice_id)) {
         throw new Error('Choose an invoice to pay');
@@ -481,101 +479,12 @@ Deno.serve(async (req) => {
         throw new Error('Payment amount is more than the balance due');
       }
 
-      // Create or get Stripe customer
-      let stripeCustomerId: string | undefined;
-      if (contactEmail) {
-        const existingCustomers = await stripe.customers.list({
-          email: contactEmail,
-          limit: 1,
-        });
-
-        if (existingCustomers.data.length > 0) {
-          stripeCustomerId = existingCustomers.data[0].id;
-        } else {
-          const customer = await stripe.customers.create({
-            email: contactEmail,
-            name: `${tokenRecord.contacts?.first_name || ''} ${tokenRecord.contacts?.last_name || ''}`.trim() || undefined,
-            metadata: {
-              contact_id: tokenRecord.contact_id,
-              tenant_id: tokenRecord.tenant_id,
-              project_id: tokenRecord.project_id,
-            },
-          });
-          stripeCustomerId = customer.id;
-
-          // Update contact with Stripe customer ID
-          await supabase
-            .from('contacts')
-            .update({ stripe_customer_id: customer.id })
-            .eq('id', tokenRecord.contact_id);
-        }
-      }
-
-      // Create Stripe Payment Link
-      const paymentLink = await stripe.paymentLinks.create({
-        line_items: [
-          {
-            price_data: {
-              currency: 'usd',
-              product_data: {
-                name: payInvoice.invoice_number ? `Invoice ${payInvoice.invoice_number} - ${projectName}` : `Payment for ${projectName}`,
-              },
-              unit_amount: Math.round(paymentAmount * 100),
-            },
-            quantity: 1,
-          },
-        ] as any,
-        on_behalf_of: connectedAccount,
-        transfer_data: { destination: connectedAccount },
-        after_completion: {
-          type: 'hosted_confirmation',
-          hosted_confirmation: {
-            custom_message: 'Thank you for your payment! Your payment has been received and will be processed.',
-          },
-        },
-        metadata: {
-          tenant_id: tokenRecord.tenant_id,
-          contact_id: tokenRecord.contact_id || '',
-          project_id: tokenRecord.project_id || '',
-          source: 'customer_portal',
-          invoice_id: payInvoice.id,
-          pipeline_entry_id: projForBalance.pipeline_entry_id,
-          connected_account: connectedAccount,
-        },
-        payment_intent_data: {
-          metadata: {
-            tenant_id: tokenRecord.tenant_id,
-            invoice_id: payInvoice.id,
-            pipeline_entry_id: projForBalance.pipeline_entry_id,
-            source: 'customer_portal',
-          },
-        },
-        // One payment per link, so a reused link can't charge the customer twice.
-        restrictions: { completed_sessions: { limit: 1 } },
-      } as any);
-
-      // Save payment link to database
-      const { data: paymentLinkRecord, error: plError } = await supabase
-        .from('payment_links')
-        .insert({
-          tenant_id: tokenRecord.tenant_id,
-          contact_id: tokenRecord.contact_id,
-          project_id: tokenRecord.project_id,
-          invoice_id: payInvoice.id,
-          pipeline_entry_id: projForBalance.pipeline_entry_id,
-          stripe_payment_link_id: paymentLink.id,
-          stripe_payment_link_url: paymentLink.url,
-          amount: paymentAmount,
-          currency: 'usd',
-          description: `Payment for ${projectName}`,
-          status: 'active',
-        })
-        .select()
-        .single();
-
-      if (plError) {
-        console.error('Error saving payment link:', plError);
-      }
+      const paymentLinkUrl = await createStripeInvoicePaymentLink(supabase, {
+        tenantId: tokenRecord.tenant_id,
+        invoice: { id: payInvoice.id, invoice_number: String(payInvoice.invoice_number || ''), pipeline_entry_id: projForBalance.pipeline_entry_id },
+        amount: paymentAmount, contactId: tokenRecord.contact_id, source: 'customer_portal', method,
+      });
+      if (!paymentLinkUrl) throw new Error('This payment method is unavailable for this company');
 
       // Log the payment request
       await supabase.from('customer_messages').insert({
@@ -588,8 +497,7 @@ Deno.serve(async (req) => {
 
       return new Response(JSON.stringify({
         success: true,
-        payment_link_id: paymentLink.id,
-        payment_link_url: paymentLink.url,
+        payment_link_url: paymentLinkUrl,
         amount: paymentAmount,
       }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

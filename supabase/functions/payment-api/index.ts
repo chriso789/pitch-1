@@ -40,6 +40,7 @@ import {
   mapCentzPaymentStatus,
 } from "../_shared/centzClient.ts";
 import { getPublicAppUrl } from "../_shared/public-app-url.ts";
+import { loadApprovedStripeMethods } from "../_shared/payments/invoice-payment-methods.ts";
 
 const app = createRouter("payment-api");
 
@@ -542,38 +543,32 @@ async function createStripeInvoicePaymentLink(
     httpClient: Stripe.createFetchHttpClient(),
   });
 
-  const { data: tenantStripe } = await service
-    .from("tenant_stripe_accounts")
-    .select("stripe_account_id, charges_enabled, onboarding_complete")
-    .eq("tenant_id", opts.tenantId)
-    .maybeSingle();
-
-  if (!tenantStripe?.stripe_account_id) throw new Error("stripe_account_not_connected");
-  if (!tenantStripe.charges_enabled) throw new Error("stripe_charges_not_enabled");
-
-  const price = await stripe.prices.create(
-    {
-      currency: opts.currency,
-      unit_amount: opts.amountCents,
-      product_data: { name: opts.description },
-    },
-    { stripeAccount: tenantStripe.stripe_account_id },
-  );
+  const { connected, methods } = await loadApprovedStripeMethods(service, opts.tenantId);
+  if (!connected || !methods.length) throw new Error('No approved Stripe payment methods enabled for this company');
+  const price = await stripe.prices.create({
+    currency: opts.currency, unit_amount: opts.amountCents, product_data: { name: opts.description },
+  });
 
   const link = await stripe.paymentLinks.create({
     line_items: [{ price: price.id, quantity: 1 }],
-    on_behalf_of: tenantStripe.stripe_account_id,
-    transfer_data: { destination: tenantStripe.stripe_account_id },
+    payment_method_types: methods,
+    restrictions: { completed_sessions: { limit: 1 } },
+    on_behalf_of: connected,
+    transfer_data: { destination: connected },
     after_completion: {
       type: "hosted_confirmation",
       hosted_confirmation: { custom_message: "Thank you for your payment!" },
     },
+    payment_intent_data: { metadata: {
+      tenant_id: opts.tenantId, invoice_id: opts.invoice.id,
+      pipeline_entry_id: opts.invoice.pipeline_entry_id ?? '', connected_account: connected,
+    } },
     metadata: {
       tenant_id: opts.tenantId,
       invoice_id: opts.invoice.id,
       pipeline_entry_id: opts.invoice.pipeline_entry_id ?? "",
       contact_id: opts.contactId ?? "",
-      connected_account: tenantStripe.stripe_account_id,
+      connected_account: connected,
     },
   });
 

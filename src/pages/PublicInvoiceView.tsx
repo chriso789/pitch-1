@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { AlertTriangle, Download, FileText, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Download, FileText, Loader2, RefreshCw, ShieldCheck, Landmark, CreditCard } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CloseoutReviewSection } from "@/components/closeout/CloseoutReviewSection";
 
@@ -16,6 +16,9 @@ interface InvoiceViewPayload {
     due_date: string | null;
     status: string | null;
     pdf_url: string;
+    quickbooks_payment_url?: string | null;
+    stripe_card_payment_url?: string | null;
+    stripe_bank_payment_url?: string | null;
   };
   tenant: {
     name: string;
@@ -177,6 +180,14 @@ export default function PublicInvoiceView() {
           </div>
         </section>
 
+        {invoice.balance > 0 && (
+          <div className="mb-5 flex flex-wrap gap-3">
+            {invoice.quickbooks_payment_url && <Button variant="outline" asChild><a href={invoice.quickbooks_payment_url}><Landmark className="mr-2 h-4 w-4" />Pay via QuickBooks</a></Button>}
+            {invoice.stripe_bank_payment_url && <Button variant="outline" asChild><a href={invoice.stripe_bank_payment_url}><Landmark className="mr-2 h-4 w-4" />Pay by bank (Stripe)</a></Button>}
+            {invoice.stripe_card_payment_url && <Button asChild><a href={invoice.stripe_card_payment_url}><CreditCard className="mr-2 h-4 w-4" />Pay by card</a></Button>}
+          </div>
+        )}
+
         <section className="h-[calc(100vh-230px)] min-h-[520px] overflow-hidden border border-border bg-card shadow-sm">
           <iframe
             src={`${invoice.pdf_url}#toolbar=1&navpanes=0`}
@@ -185,7 +196,7 @@ export default function PublicInvoiceView() {
           />
         </section>
 
-        <div className="mt-5"><CloseoutReviewSection deliveryId={deliveryId!} /></div>
+        <div className="mt-5"><CloseoutReviewSection deliveryId={deliveryId ?? ""} /></div>
 
         <footer className="py-5 text-center text-xs text-muted-foreground">
           Securely delivered by Pitch CRM

@@ -63071,6 +63071,7 @@ export type Database = {
       tenant_invoice_payment_settings: {
         Row: {
           quickbooks_enabled: boolean
+          stripe_bank_enabled: boolean
           stripe_enabled: boolean
           tenant_id: string
           updated_at: string
@@ -63078,6 +63079,7 @@ export type Database = {
         }
         Insert: {
           quickbooks_enabled?: boolean
+          stripe_bank_enabled?: boolean
           stripe_enabled?: boolean
           tenant_id: string
           updated_at?: string
@@ -63085,6 +63087,7 @@ export type Database = {
         }
         Update: {
           quickbooks_enabled?: boolean
+          stripe_bank_enabled?: boolean
           stripe_enabled?: boolean
           tenant_id?: string
           updated_at?: string
@@ -69901,6 +69904,18 @@ export type Database = {
           id: string
           open_count: number
         }[]
+      }
+      record_stripe_invoice_settlement: {
+        Args: {
+          p_amount_cents: number
+          p_connected_account: string
+          p_event_id: string
+          p_invoice_id: string
+          p_payment_intent_id: string
+          p_pipeline_entry_id: string
+          p_tenant_id: string
+        }
+        Returns: Json
       }
       referral_submission_has_blocking_flags: {
         Args: { _referral_submission_id: string }

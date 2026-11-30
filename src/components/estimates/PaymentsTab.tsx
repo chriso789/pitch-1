@@ -1220,38 +1220,26 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
 
-      const { data, error } = await supabase.functions.invoke('stripe-create-payment-link', {
-        body: {
-          amount: Number(invoice.balance),
-          currency: 'usd',
-          description: `Invoice ${invoice.invoice_number}`,
-          contactId: null,
-          projectId: null,
-          paymentId: null,
-          metadata: {
-            invoice_id: invoice.id,
-            pipeline_entry_id: pipelineEntryId,
-            invoice_number: invoice.invoice_number,
-            created_by: user.id,
-          },
-        },
+      const { data, error } = await supabase.functions.invoke('payment-api', {
+        body: { __route: '/create-invoice-payment-link', invoice_id: invoice.id, provider: 'stripe' },
       });
 
-      if (error) throw error;
+      if (error || !data?.ok || !data?.data?.url) throw new Error(data?.error?.message || error?.message || 'No approved Stripe payment option is available for this company');
 
-      if (data?.paymentLink?.url) {
+      if (data?.ok && data?.data?.url) {
         await supabase
           .from('project_invoices')
-          .update({ stripe_payment_link_url: data.paymentLink.url, status: invoice.status === 'draft' ? 'sent' : invoice.status })
-          .eq('id', invoice.id);
+          .update({ stripe_payment_link_url: data.data.url, status: invoice.status === 'draft' ? 'sent' : invoice.status })
+          .eq('id', invoice.id)
+          .eq('tenant_id', effectiveTenantId);
 
-        await navigator.clipboard.writeText(data.paymentLink.url);
+        await navigator.clipboard.writeText(data.data.url);
         
         queryClient.invalidateQueries({ queryKey: ['project-ar-invoices', pipelineEntryId] });
         toast.success('Stripe payment link copied to clipboard!', {
           action: {
             label: 'Open',
-            onClick: () => window.open(data.paymentLink.url, '_blank'),
+            onClick: () => window.open(data.data.url, '_blank'),
           },
         });
       }
