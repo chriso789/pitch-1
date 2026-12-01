@@ -610,9 +610,9 @@ const CompanyAdminPage = () => {
     <GlobalLayout>
       <div className="space-y-6 p-6">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold flex items-center gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-3">
               <Building2 className="h-8 w-8 text-primary" />
               Company Administration
             </h1>
@@ -621,7 +621,7 @@ const CompanyAdminPage = () => {
             </p>
           </div>
           {currentUser?.role === 'master' && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button 
                 variant="outline"
                 onClick={seedCompanyOwners}
@@ -640,8 +640,8 @@ const CompanyAdminPage = () => {
 
         {/* Main Tabs */}
         <Tabs defaultValue="companies" className="space-y-6">
-          <div className="-mx-4 px-4 overflow-x-auto sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <TabsList className={`inline-flex w-max min-w-full h-auto flex-nowrap sm:grid ${currentUser?.role === 'master' ? 'sm:grid-cols-7 sm:max-w-5xl' : 'sm:grid-cols-6 sm:max-w-4xl'} sm:w-full`}>
+          <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <TabsList className="inline-flex w-max min-w-full h-auto flex-nowrap justify-start gap-1">
             <TabsTrigger value="companies" className="flex items-center gap-2 whitespace-nowrap text-xs sm:text-sm">
               <Building2 className="h-4 w-4" />
               Companies
