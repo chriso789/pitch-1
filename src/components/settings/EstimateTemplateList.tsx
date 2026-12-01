@@ -7,6 +7,7 @@ import { getMaterialTypeLabel } from '@/lib/templates/materialTypeLabels';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
@@ -66,6 +67,7 @@ interface Template {
   is_active: boolean;
   overhead_percentage: number;
   target_profit_percentage: number;
+  exclude_overhead_profit?: boolean;
   created_at: string;
   updated_at: string;
   item_count: number;
@@ -91,6 +93,7 @@ export function EstimateTemplateList() {
   const [showNewDialog, setShowNewDialog] = useState(false);
   const [newTemplateName, setNewTemplateName] = useState('');
   const [newTemplateType, setNewTemplateType] = useState<RoofType>('shingle');
+  const [newTemplateCostOnly, setNewTemplateCostOnly] = useState(false);
   const [templateToDelete, setTemplateToDelete] = useState<Template | null>(null);
   const [showTradeSettings, setShowTradeSettings] = useState(false);
 
@@ -137,6 +140,7 @@ export function EstimateTemplateList() {
           is_active, 
           overhead_percentage, 
           target_profit_percentage,
+          exclude_overhead_profit,
           created_at,
           updated_at
         `)
@@ -161,7 +165,7 @@ export function EstimateTemplateList() {
   });
 
   const createMutation = useMutation({
-    mutationFn: async ({ name, roof_type, template_category }: { name: string; roof_type: RoofType; template_category: string }) => {
+    mutationFn: async ({ name, roof_type, template_category, exclude_overhead_profit }: { name: string; roof_type: RoofType; template_category: string; exclude_overhead_profit: boolean }) => {
       if (!effectiveTenantId) throw new Error('No tenant found');
 
       const { data, error } = await supabase
@@ -173,8 +177,9 @@ export function EstimateTemplateList() {
           is_active: true,
           overhead_percentage: 15,
           target_profit_percentage: 30,
+          exclude_overhead_profit,
           tenant_id: effectiveTenantId,
-        })
+        } as any)
         .select()
         .single();
 
@@ -185,6 +190,7 @@ export function EstimateTemplateList() {
       queryClient.invalidateQueries({ queryKey: ['estimate-calculation-templates'] });
       setShowNewDialog(false);
       setNewTemplateName('');
+      setNewTemplateCostOnly(false);
       toast({ title: 'Template created' });
       navigate(`/templates/calc-editor/${data.id}`);
     },
@@ -212,8 +218,9 @@ export function EstimateTemplateList() {
           is_active: true,
           overhead_percentage: template.overhead_percentage,
           target_profit_percentage: template.target_profit_percentage,
+          exclude_overhead_profit: !!template.exclude_overhead_profit,
           tenant_id: effectiveTenantId,
-        })
+        } as any)
         .select()
         .single();
 
@@ -452,7 +459,12 @@ export function EstimateTemplateList() {
                           className="cursor-pointer hover:bg-muted/50"
                           onClick={() => navigate(`/templates/calc-editor/${template.id}`)}
                         >
-                          <TableCell className="font-medium">{template.name}</TableCell>
+                          <TableCell className="font-medium">
+                            {template.name}
+                            {template.exclude_overhead_profit && (
+                              <Badge variant="outline" className="ml-2 border-amber-400 text-amber-700">No overhead/profit</Badge>
+                            )}
+                          </TableCell>
                           {trade.value === 'roofing' && (
                             <TableCell>
                               <Badge variant={getTypeBadgeVariant(template.roof_type)}>
@@ -556,6 +568,13 @@ export function EstimateTemplateList() {
                 </Select>
               </div>
             )}
+            <div className="flex items-center justify-between gap-4 rounded-md border p-3">
+              <div>
+                <Label htmlFor="new-cost-only">No overhead or profit</Label>
+                <p className="text-xs text-muted-foreground">Items from this template are added to estimates at cost.</p>
+              </div>
+              <Switch id="new-cost-only" checked={newTemplateCostOnly} onCheckedChange={setNewTemplateCostOnly} />
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowNewDialog(false)}>
@@ -567,6 +586,7 @@ export function EstimateTemplateList() {
                   name: newTemplateName,
                   roof_type: activeTrade === 'roofing' ? newTemplateType : 'shingle',
                   template_category: activeTrade === 'roofing' ? 'standard' : activeTrade,
+                  exclude_overhead_profit: newTemplateCostOnly,
                 })
               }
               disabled={!newTemplateName.trim() || createMutation.isPending}

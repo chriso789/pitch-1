@@ -129,6 +129,21 @@ export const CalcTemplateDetailsPanel: React.FC<CalcTemplateDetailsPanelProps> =
           </p>
         </div>
 
+        {/* Cost-only (no overhead / profit) */}
+        <div className="flex items-center justify-between gap-4 rounded-md border border-amber-300/60 bg-amber-50/60 dark:bg-amber-950/20 p-3">
+          <div>
+            <Label htmlFor="exclude_overhead_profit">No overhead or profit</Label>
+            <p className="text-xs text-muted-foreground">
+              Items from this template are added at cost. Overhead, profit and sales tax are not applied to them.
+            </p>
+          </div>
+          <Switch
+            id="exclude_overhead_profit"
+            checked={!!template.exclude_overhead_profit}
+            onCheckedChange={(checked) => onUpdate({ exclude_overhead_profit: checked })}
+          />
+        </div>
+
         {/* Active Status */}
         <div className="flex items-center justify-between py-2">
           <div>

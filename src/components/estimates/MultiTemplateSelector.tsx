@@ -1401,6 +1401,14 @@ export const MultiTemplateSelector: React.FC<MultiTemplateSelectorProps> = ({
         }
       }
       
+      const { data: templateFlag } = await supabaseClient
+        .from('estimate_calculation_templates')
+        .select('exclude_overhead_profit')
+        .eq('id', templateId)
+        .maybeSingle();
+      // Cost-only templates: items are pass-through (no overhead, profit or tax).
+      const templateIsCostOnly = !!templateFlag?.exclude_overhead_profit;
+
       // Calculate quantities using measurement context and convert to LineItem format
       const items: LineItem[] = (data || []).map((item: TemplateLineItem) => {
         const calculatedQty = measurementContext 
@@ -1424,6 +1432,7 @@ export const MultiTemplateSelector: React.FC<MultiTemplateSelectorProps> = ({
           sort_order: item.sort_order,
           trade_type: 'roofing',
           trade_label: 'Roofing',
+          exclude_from_overhead: templateIsCostOnly,
         };
       });
       
@@ -1659,6 +1668,14 @@ export const MultiTemplateSelector: React.FC<MultiTemplateSelectorProps> = ({
         }
       }
 
+      const { data: templateFlag } = await supabaseClient
+        .from('estimate_calculation_templates')
+        .select('exclude_overhead_profit')
+        .eq('id', templateId)
+        .maybeSingle();
+      // Cost-only templates: items are pass-through (no overhead, profit or tax).
+      const templateIsCostOnly = !!templateFlag?.exclude_overhead_profit;
+
       const items: LineItem[] = (data || []).map((item: TemplateLineItem) => {
         const calculatedQty = measurementContext 
           ? evaluateFormula(item.qty_formula, measurementContext) 
@@ -1681,6 +1698,7 @@ export const MultiTemplateSelector: React.FC<MultiTemplateSelectorProps> = ({
           sort_order: item.sort_order,
           trade_type: tradeType,
           trade_label: tradeLabel,
+          exclude_from_overhead: templateIsCostOnly,
         };
       });
 

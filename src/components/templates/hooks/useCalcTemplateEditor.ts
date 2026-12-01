@@ -41,6 +41,7 @@ export interface CalcTemplate {
   is_active: boolean;
   overhead_percentage: number;
   target_profit_percentage: number;
+  exclude_overhead_profit: boolean;
 }
 
 export const useCalcTemplateEditor = (templateId?: string) => {
@@ -79,6 +80,7 @@ export const useCalcTemplateEditor = (templateId?: string) => {
         is_active: templateData.is_active,
         overhead_percentage: templateData.overhead_percentage,
         target_profit_percentage: templateData.target_profit_percentage,
+        exclude_overhead_profit: !!(templateData as any).exclude_overhead_profit,
       });
 
       // Fetch groups from estimate_calc_template_groups
@@ -196,6 +198,7 @@ export const useCalcTemplateEditor = (templateId?: string) => {
       if (updates.is_active !== undefined) updatePayload.is_active = updates.is_active;
       if (updates.overhead_percentage !== undefined) updatePayload.overhead_percentage = updates.overhead_percentage;
       if (updates.target_profit_percentage !== undefined) updatePayload.target_profit_percentage = updates.target_profit_percentage;
+      if (updates.exclude_overhead_profit !== undefined) updatePayload.exclude_overhead_profit = updates.exclude_overhead_profit;
 
       const { error } = await (supabase
         .from('estimate_calculation_templates') as any)

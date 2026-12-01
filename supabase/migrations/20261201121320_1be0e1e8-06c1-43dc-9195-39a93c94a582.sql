@@ -1,0 +1,1 @@
+ALTER TABLE public.estimate_calculation_templates ADD COLUMN IF NOT EXISTS exclude_overhead_profit boolean NOT NULL DEFAULT false;
