@@ -1399,6 +1399,11 @@ export const EnhancedEstimateBuilder: React.FC<EnhancedEstimateBuilderProps> = (
     
     const template = templates.find((t: any) => t.id === selectedTemplateId);
     if (!template) return;
+
+    // Start from the template's saved profit margin.
+    if (template.target_profit_percentage != null) {
+      setExcelConfig(prev => ({ ...prev, target_margin_percent: Number(template.target_profit_percentage) }));
+    }
     
     try {
       // Fetch template items from estimate_calc_template_items
