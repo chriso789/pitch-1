@@ -50,13 +50,13 @@ const Features = () => {
       icon: Phone,
       title: 'Power Dialer & Call Management',
       subtitle: 'Connect with 3x more prospects every day',
-      description: 'AI-powered outbound calling system with triple-line dialing, automatic voicemail detection, and real-time call analytics. Never miss a follow-up again.',
+      description: 'Automated outbound calling system with triple-line dialing, automatic voicemail detection, and real-time call analytics. Never miss a follow-up again.',
       color: 'from-blue-500 to-blue-600',
       features: [
         'Triple-line dialing for maximum efficiency',
         'Automatic voicemail detection & pre-recorded drops',
         'Real-time call recording & transcription',
-        'AI-powered call summaries and sentiment analysis',
+        'Automated call summaries and sentiment analysis',
         'One-click appointment scheduling from calls',
         'Lead disposition tracking with custom outcomes',
         'Call queue management with priority sorting',
@@ -126,11 +126,11 @@ const Features = () => {
       icon: Ruler,
       title: 'AI Roof Measurement System',
       subtitle: 'Satellite-powered measurements in seconds',
-      description: 'Pull accurate roof measurements from satellite imagery with AI-powered facet detection, pitch calculations, and instant material takeoffs.',
+      description: 'Pull accurate roof measurements from satellite imagery with automated facet detection, pitch calculations, and instant material takeoffs.',
       color: 'from-cyan-500 to-cyan-600',
       features: [
         'Satellite imagery integration',
-        'AI-powered roof facet detection',
+        'Automated roof facet detection',
         'Automatic pitch and waste calculations',
         'Professional measurement reports',
         'One-click estimate auto-population',
@@ -183,7 +183,7 @@ const Features = () => {
       icon: Calendar,
       title: 'Smart Scheduling & Calendar',
       subtitle: 'Eliminate scheduling friction',
-      description: 'AI-powered meeting scheduler that syncs with your calendar, sends automated reminders, and optimizes routes for field appointments.',
+      description: 'Smart meeting scheduler that syncs with your calendar, sends automated reminders, and optimizes routes for field appointments.',
       color: 'from-indigo-500 to-indigo-600',
       features: [
         'AI meeting scheduler',
@@ -209,7 +209,7 @@ const Features = () => {
     { icon: Smartphone, title: 'Mobile App', description: 'Full access on any device' },
     { icon: Globe, title: 'API Integrations', description: 'Connect your favorite tools' },
     { icon: Settings, title: 'Purchase Orders', description: 'Streamlined PO workflow' },
-    { icon: Target, title: 'Lead Scoring', description: 'AI-powered prioritization' },
+    { icon: Target, title: 'Lead Scoring', description: 'Automated prioritization' },
     { icon: Shield, title: 'Role-Based Access', description: 'Secure team permissions' },
     { icon: Clock, title: 'Activity Tracking', description: 'Complete audit trails' }
   ];
@@ -227,8 +227,8 @@ const Features = () => {
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
       <SEO
-        title="Pitch CRM Features — Dialer, AI Measurements, Pipeline"
-        description="Explore Pitch CRM features: power dialer, AI roof measurements, estimates, proposals, territory canvassing, automation, and analytics."
+        title="Pitch CRM Features — Dialer, Measurements, Pipeline"
+        description="Explore Pitch CRM features: power dialer, roof measurements, estimates, proposals, territory canvassing, automation, and analytics."
         path="/features"
       />
       {/* Navigation */}
@@ -279,7 +279,7 @@ const Features = () => {
           
           <p className="text-xl text-slate-600 mb-8 max-w-3xl mx-auto leading-relaxed">
             Everything you need to manage leads, create estimates, track projects, and close more deals — 
-            all in one AI-powered platform designed specifically for roofing and construction businesses.
+            all in one platform. The most advanced construction CRM on the market for the cost.
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-4 mb-12">
@@ -293,7 +293,7 @@ const Features = () => {
             </div>
             <div className="flex items-center space-x-2 text-slate-600">
               <CheckCircle2 className="w-5 h-5 text-green-500" />
-              <span>AI-powered automation</span>
+              <span>Advanced workflow automation</span>
             </div>
           </div>
         </div>

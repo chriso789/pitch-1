@@ -27,8 +27,8 @@ export const BRAND = {
   trademarkShort: `Pitch Construction™ and Pitch Construction CRM™ are trademarks of Pitch Construction CRM, Inc.`,
   
   // Taglines
-  tagline: 'The AI-Powered CRM for Construction Businesses',
-  taglineShort: 'Built for Construction. Powered by AI.',
+  tagline: 'The most advanced construction CRM on the market for the cost',
+  taglineShort: 'Built for Construction. Priced for Value.',
   
   // Website
   website: 'https://pitch-crm.ai',

@@ -26,14 +26,14 @@ const Terms = () => {
       <section>
         <h2>2. Description of Service</h2>
         <p>
-          {BRAND.name} is an AI-powered customer relationship management (CRM) platform designed specifically 
+          {BRAND.name} is an advanced customer relationship management (CRM) platform designed specifically 
           for construction, roofing, and home improvement businesses. The Service includes features such as:
         </p>
         <ul>
           <li>Contact and lead management</li>
           <li>Project and job tracking</li>
           <li>Estimate and proposal generation</li>
-          <li>AI-powered measurement and analysis tools</li>
+          <li>Automated measurement and analysis tools</li>
           <li>Communication tools (calling, SMS, email)</li>
           <li>Territory and canvassing management</li>
           <li>Integration with third-party services</li>

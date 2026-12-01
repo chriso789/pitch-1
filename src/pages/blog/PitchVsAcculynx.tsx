@@ -105,13 +105,13 @@ export default function PitchVsAcculynx() {
         <header className="mb-10">
           <p className="text-sm font-medium text-primary mb-3">Roofing CRM Comparison · Updated July 2026</p>
           <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">
-            Pitch CRM vs AccuLynx: the AI-powered roofing CRM alternative
+            Pitch CRM vs AccuLynx: the advanced, cost-effective roofing CRM alternative
           </h1>
           <p className="text-lg text-muted-foreground">
             AccuLynx has been the default roofing CRM for years — but at $273+ per user and a stack
             of paid add-ons for measurements, dialing, proposals, and e-signatures, contractors are
             paying <strong>${stackTotal}/user/month</strong> before a single shingle is sold. Here's
-            how Pitch CRM stacks up as an all-in-one, AI-first replacement.
+            how Pitch CRM stacks up as an all-in-one, cost-effective replacement.
           </p>
         </header>
 
@@ -125,7 +125,7 @@ export default function PitchVsAcculynx() {
                 Spotio). Roofing contractors switching from that stack save roughly{" "}
                 <strong>${monthlySavings.toLocaleString()}/user/month</strong> — about{" "}
                 <strong>${annualSavings.toLocaleString()}/user/year</strong> — and consolidate
-                everything into one AI-powered platform.
+                everything into one advanced construction platform.
               </p>
               <p>
                 Choose <strong>AccuLynx</strong> if you need decades-old enterprise workflow rigidity

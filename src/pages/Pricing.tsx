@@ -50,7 +50,7 @@ const plans = [
     name: "CRM + AI Measuring",
     price: "$120",
     period: "/user/month",
-    description: "Full platform with AI-powered measurements",
+    description: "Full platform with advanced roof measurements",
     icon: Building2,
     features: [
       "Everything in CRM + Live Canvass",

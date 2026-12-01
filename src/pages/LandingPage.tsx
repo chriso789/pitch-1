@@ -65,7 +65,7 @@ const LandingPage = () => {
     {
       icon: Phone,
       title: 'Power Dialer',
-      description: 'AI-powered calling system that automates outreach and tracks every interaction in real-time.',
+      description: 'Automated calling system that automates outreach and tracks every interaction in real-time.',
       color: 'text-blue-500'
     },
     {
@@ -104,7 +104,7 @@ const LandingPage = () => {
     {
       stat: '$46K+',
       label: 'Average Annual Savings',
-      description: 'Replace expensive tools with one AI-powered platform'
+      description: 'Replace expensive tools with one advanced construction platform'
     },
     {
       stat: '10x',
@@ -155,8 +155,8 @@ const LandingPage = () => {
   return (
     <div className="min-h-screen min-h-[100dvh] bg-gradient-to-b from-slate-50 to-white">
       <SEO
-        title="Pitch — AI-Powered Construction & Roofing CRM"
-        description="AI-powered CRM for roofing and construction: power dialer, AI roof measurements, estimates, proposals, and pipeline in one platform."
+        title="PITCH CRM — Advanced Construction CRM for the Cost"
+        description="PITCH CRM: the most advanced construction CRM on the market for the cost. Manage leads, estimates, projects, invoices, and scheduling in one platform."
         path="/"
         jsonLd={{
           "@context": "https://schema.org",
@@ -241,7 +241,7 @@ const LandingPage = () => {
           </h1>
           
           <p className="text-xl text-slate-600 mb-8 max-w-3xl mx-auto leading-relaxed">
-            The AI-powered CRM built specifically for construction and roofing businesses. 
+            The most advanced construction CRM on the market for the cost. 
             Replace expensive tools, automate your sales pipeline, and close more deals.
           </p>
 
@@ -511,7 +511,7 @@ const LandingPage = () => {
                 <span className="text-xl font-bold">PITCH CRM™</span>
               </div>
               <p className="text-slate-400 text-sm">
-                The AI-powered CRM for construction businesses.
+                The most advanced construction CRM on the market for the cost.
               </p>
             </div>
             <div>

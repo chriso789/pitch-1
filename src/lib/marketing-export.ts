@@ -89,7 +89,7 @@ const CATALOG_ITEMS: CatalogItem[] = [
   {
     id: 'pitch-scheduling-dispatch',
     title: 'Scheduling & Crew Dispatch',
-    description: 'AI-powered appointment booking, crew dispatch board, calendar sync, and automated reminders for your entire team.',
+    description: 'Automated appointment booking, crew dispatch board, calendar sync, and automated reminders for your entire team.',
     availability: 'in stock',
     condition: 'new',
     price: '0 USD',
@@ -131,8 +131,8 @@ const AD_COPY_TEMPLATES = `
 CAMPAIGN 1: AWARENESS — Brand Introduction
 ----------------------------------------------
 Headline: Stop Overpaying for Roofing Software
-Primary Text: PITCH CRM replaces 10+ expensive tools — AccuLynx, Mojo Dialer, CompanyCam, Spotio & more — in one AI-powered platform. Save $46,000+/year per user.
-Description: The all-in-one CRM built for construction. AI measurements, power dialer, proposals, e-sign, and territory mapping.
+Primary Text: PITCH CRM replaces 10+ expensive tools — AccuLynx, Mojo Dialer, CompanyCam, Spotio & more — in one advanced construction platform. Save $46,000+/year per user.
+Description: The most advanced construction CRM on the market for the cost.
 CTA: Learn More → ${SITE_URL}
 
 ----------------------------------------------
@@ -140,7 +140,7 @@ CAMPAIGN 2: FEATURE DEMO — AI Measurements
 ----------------------------------------------
 Headline: 98% Accurate Roof Measurements in Seconds
 Primary Text: Ditch expensive EagleView reports. PITCH CRM uses satellite AI to measure any roof instantly — facets, pitch, ridges, valleys, and full material takeoff.
-Description: AI-powered measurements that rival EagleView at a fraction of the cost. Try it free.
+Description: Advanced roof measurements that rival EagleView at a fraction of the cost. Try it free.
 CTA: Get Started → ${SITE_URL}
 
 ----------------------------------------------
@@ -162,7 +162,7 @@ CTA: Calculate Savings → ${SITE_URL}/pricing
 ----------------------------------------------
 CAMPAIGN 5: FREE TRIAL / LEAD GEN
 ----------------------------------------------
-Headline: Try the #1 AI Roofing CRM Free
+Headline: Try PITCH Construction CRM Free
 Primary Text: Get instant roof measurements, power dialer, proposals with e-sign, and territory mapping — no credit card required. Set up in 15 minutes.
 Description: Free trial includes all features. Built for roofers, by roofers.
 CTA: Start Free Trial → ${SITE_URL}

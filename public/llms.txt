@@ -1,6 +1,6 @@
 # Pitch CRM
 
-> AI-powered construction and roofing CRM with power dialer, AI roof measurements, estimates, proposals, territory canvassing, and pipeline management.
+> The most advanced construction CRM on the market for the cost. PITCH CRM brings power dialer, roof measurements, estimates, proposals, territory canvassing, and pipeline management together.
 
 Pitch CRM replaces tools like AccuLynx, JobNimbus, CompanyCam, EagleView, Mojo Dialer, Roofr, and DocuSign in a single platform built for residential roofing, general construction, home improvement, and solar contractors.
 
