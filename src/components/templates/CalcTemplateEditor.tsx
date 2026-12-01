@@ -211,6 +211,7 @@ const CalcTemplateEditor: React.FC = () => {
               if (success) {
                 // Invalidate template list cache so changes appear immediately
                 await queryClient.invalidateQueries({ queryKey: ['estimate-templates'] });
+                await queryClient.invalidateQueries({ queryKey: ['estimate-calculation-templates'] });
                 navigate('/settings?tab=estimates');
               }
             }} 

@@ -1403,11 +1403,16 @@ export const MultiTemplateSelector: React.FC<MultiTemplateSelectorProps> = ({
       
       const { data: templateFlag } = await supabaseClient
         .from('estimate_calculation_templates')
-        .select('exclude_overhead_profit')
+        .select('exclude_overhead_profit, target_profit_percentage')
         .eq('id', templateId)
         .maybeSingle();
       // Cost-only templates: items are pass-through (no overhead, profit or tax).
       const templateIsCostOnly = !!templateFlag?.exclude_overhead_profit;
+      // New estimates start from the template's own profit margin; saved
+      // estimates keep the margin they were priced with.
+      if (!existingEstimateId && templateFlag?.target_profit_percentage != null) {
+        setConfig({ profitMarginPercent: Number(templateFlag.target_profit_percentage) });
+      }
 
       // Calculate quantities using measurement context and convert to LineItem format
       const items: LineItem[] = (data || []).map((item: TemplateLineItem) => {
@@ -1670,11 +1675,16 @@ export const MultiTemplateSelector: React.FC<MultiTemplateSelectorProps> = ({
 
       const { data: templateFlag } = await supabaseClient
         .from('estimate_calculation_templates')
-        .select('exclude_overhead_profit')
+        .select('exclude_overhead_profit, target_profit_percentage')
         .eq('id', templateId)
         .maybeSingle();
       // Cost-only templates: items are pass-through (no overhead, profit or tax).
       const templateIsCostOnly = !!templateFlag?.exclude_overhead_profit;
+      // New estimates start from the template's own profit margin; saved
+      // estimates keep the margin they were priced with.
+      if (!existingEstimateId && templateFlag?.target_profit_percentage != null) {
+        setConfig({ profitMarginPercent: Number(templateFlag.target_profit_percentage) });
+      }
 
       const items: LineItem[] = (data || []).map((item: TemplateLineItem) => {
         const calculatedQty = measurementContext 
