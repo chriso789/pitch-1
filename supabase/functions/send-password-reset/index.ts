@@ -65,8 +65,9 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Get user from auth.users to verify they exist in auth system
-    const { data: { users }, error: usersError } = await supabaseAdmin.auth.admin.listUsers();
-    const authUser = users?.find(u => u.email?.toLowerCase() === email.toLowerCase());
+    // Look up by profile id: listUsers() only returns the first page of accounts.
+    const { data: byId } = await supabaseAdmin.auth.admin.getUserById(profile.id);
+    const authUser = byId?.user?.email?.toLowerCase() === email.toLowerCase() ? byId.user : null;
 
     if (!authUser) {
       console.log("No auth user found for email:", email);

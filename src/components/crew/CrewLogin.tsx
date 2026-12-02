@@ -23,11 +23,10 @@ export function CrewLogin() {
     try {
       setLoading(true);
 
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/crew-portal`,
-        },
+      // Uses PITCH's own email sender; the link lets the crew member set a
+      // password and then lands them in the Crew Portal.
+      const { error } = await supabase.functions.invoke('send-password-reset', {
+        body: { email: email.trim().toLowerCase() },
       });
 
       if (error) throw error;
