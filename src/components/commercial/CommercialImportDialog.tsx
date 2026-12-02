@@ -89,9 +89,10 @@ export function CommercialImportDialog({ open, onOpenChange, onDone, projectId, 
     // Storage caps single files well below large plan sets — keep the full
     // original only when it fits; oversized sets live as their page-range parts.
     const FULL_LIMIT = 45 * 1024 * 1024;
+    const storeOriginal = file.size <= FULL_LIMIT;
     const path = `${tenantId}/commercial/${pid}/drawings/${stamp}-${base}`;
     let storedPath: string | null = null;
-    if (file.size <= FULL_LIMIT) {
+    if (storeOriginal) {
       const { error: upErr } = await supabase.storage.from("documents").upload(path, file, { contentType: "application/pdf" });
       if (upErr) throw upErr;
       storedPath = path;
@@ -111,8 +112,9 @@ export function CommercialImportDialog({ open, onOpenChange, onDone, projectId, 
         partPath = `${tenantId}/commercial/${pid}/drawings/parts/${stamp}-p${c.firstPage}-${c.lastPage}-${base}`;
         const { error } = await supabase.storage.from("documents").upload(partPath, new Blob([c.bytes as BlobPart], { type: "application/pdf" }), { contentType: "application/pdf" });
         if (error) throw error;
-        if (!storedPath) {
-          await db.from("documents").insert({ tenant_id: tenantId, filename: `${file.name} (pages ${c.firstPage}–${c.lastPage})`, file_path: partPath, file_size: c.bytes.byteLength, mime_type: "application/pdf", document_type: "commercial_drawings", description: `Plan set part ${i + 1} of ${chunks.length}`, metadata: { commercial_project_id: pid, category: "drawings", plan_set: true, part: i + 1, part_count: chunks.length, page_range: [c.firstPage, c.lastPage], original_size: file.size } });
+        if (!storeOriginal) {
+          const { error: docError } = await db.from("documents").insert({ tenant_id: tenantId, filename: `${file.name} (pages ${c.firstPage}–${c.lastPage})`, file_path: partPath, file_size: c.bytes.byteLength, mime_type: "application/pdf", document_type: "commercial_drawings", description: `Plan set part ${i + 1} of ${chunks.length}`, metadata: { commercial_project_id: pid, category: "drawings", plan_set: true, part: i + 1, part_count: chunks.length, page_range: [c.firstPage, c.lastPage], original_size: file.size } });
+          if (docError) throw docError;
           if (i === 0) storedPath = partPath;
         }
       }

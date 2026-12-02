@@ -1,5 +1,11 @@
 # Roadmap
 
+## Commercial blueprint takeoff and page viewer (2026-12-02)
+- [x] Add a project Blueprints tab with stored-file selection, page thumbnails, original plan-set page numbers, previous/next navigation, fit/zoom/rotate and download
+- [x] Label incomplete plan imports, offer re-import into the same project, and preserve every oversized plan-set part in Documents
+- [x] Restore Smart House pages 14–22; verify both page ranges and the completed project's 12 takeoff quantities; focused navigation test and preview build pass
+- [ ] Signed-in Smart House viewer/takeoff acceptance — BLOCKED: external unmanaged Supabase authentication prevents a sandbox user session
+
 ## Contractor bank payment options (2026-11-30)
 - [x] Add opt-in Stripe bank payments with live connected-account capability checks; preserve contractor-controlled QuickBooks hosted payments
 - [x] Show approved options on customer invoice pages, emails/texts and the public portal; use one-use destination-charge links and a service-only, locked/idempotent settlement action that does not mark pending ACH paid

@@ -68,7 +68,7 @@ export default function CommercialProjects() {
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.id} className="border-t hover:bg-muted/30">
-                    <td className="p-3"><Link to={`/commercial/${r.id}`} className="font-medium text-primary hover:underline">{r.name}</Link><div className="text-xs text-muted-foreground">{r.project_number} {r.address}</div></td>
+                    <td className="p-3"><div className="flex flex-wrap items-center gap-2"><Link to={`/commercial/${r.id}`} className="font-medium text-primary hover:underline">{r.name}</Link>{r.metadata?.imported_from === "plan_set" && !r.metadata?.plan_analysis && <Badge variant="destructive">Import incomplete</Badge>}</div><div className="text-xs text-muted-foreground">{r.project_number} {r.address}</div><div className="text-xs text-muted-foreground">Uploaded {new Date(r.created_at).toLocaleString()}</div></td>
                     <td className="p-3">{r.gc_name || r.client_name || "—"}</td>
                     <td className="p-3">{r.bid_due_date || "—"}</td>
                     <td className="p-3">{r.roof_area_sf ? Number(r.roof_area_sf).toLocaleString() : "—"}</td>

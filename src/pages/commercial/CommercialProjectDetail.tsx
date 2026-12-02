@@ -16,6 +16,7 @@ import { ArrowLeft, Check, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { DRIVERS, USABLE, STARTER_ASSEMBLIES, buildLines, computeTotals, money, autoReviewStatus } from "@/lib/commercial/engine";
 import { CommercialImportDialog } from "@/components/commercial/CommercialImportDialog";
+import { BlueprintViewer } from "@/components/commercial/BlueprintViewer";
 import { BudgetTab } from "@/components/commercial/BudgetTab";
 import { BuyoutTab } from "@/components/commercial/BuyoutTab";
 import { CommitmentsTab } from "@/components/commercial/CommitmentsTab";
@@ -38,6 +39,8 @@ export default function CommercialProjectDetail() {
   const [p, setP] = useState<any>(null);
   const [qtys, setQtys] = useState<any[]>([]);
   const [importOpen, setImportOpen] = useState(false);
+  const [tab, setTab] = useState("takeoff");
+  const [blueprintReload, setBlueprintReload] = useState(0);
 
   const load = async () => {
     if (!id) return;
@@ -73,10 +76,15 @@ export default function CommercialProjectDetail() {
             <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="h-4 w-4 mr-1" />Import</Button>
           </div>
         </div>
-        <Tabs defaultValue="takeoff">
-          <TabsList className="flex-wrap h-auto"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="takeoff">Takeoff</TabsTrigger><TabsTrigger value="estimate">Estimate</TabsTrigger><TabsTrigger value="budget">Budget</TabsTrigger><TabsTrigger value="buyout">Buyout</TabsTrigger><TabsTrigger value="bids">Bids</TabsTrigger><TabsTrigger value="commitments">POs & Subcontracts</TabsTrigger><TabsTrigger value="procurement">Procurement</TabsTrigger><TabsTrigger value="actuals">Actual Costs</TabsTrigger><TabsTrigger value="files">Drawings & Files</TabsTrigger><TabsTrigger value="history">History</TabsTrigger></TabsList>
+        {p.metadata?.imported_from === "plan_set" && !p.metadata?.plan_analysis && <div className="rounded-md border border-destructive/40 bg-destructive/5 p-3 flex flex-wrap items-center justify-between gap-3">
+          <div><p className="font-medium">This plan takeoff did not finish</p><p className="text-sm text-muted-foreground">Your uploaded sheets are still available under Blueprints. Re-import the PDF into this project instead of creating another duplicate.</p></div>
+          <Button variant="outline" onClick={() => setImportOpen(true)}><Upload className="h-4 w-4 mr-2" />Re-import into this project</Button>
+        </div>}
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="flex-wrap h-auto"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="takeoff">Takeoff</TabsTrigger><TabsTrigger value="blueprints">Blueprints</TabsTrigger><TabsTrigger value="estimate">Estimate</TabsTrigger><TabsTrigger value="budget">Budget</TabsTrigger><TabsTrigger value="buyout">Buyout</TabsTrigger><TabsTrigger value="bids">Bids</TabsTrigger><TabsTrigger value="commitments">POs & Subcontracts</TabsTrigger><TabsTrigger value="procurement">Procurement</TabsTrigger><TabsTrigger value="actuals">Actual Costs</TabsTrigger><TabsTrigger value="files">Drawings & Files</TabsTrigger><TabsTrigger value="history">History</TabsTrigger></TabsList>
           <TabsContent value="overview"><Overview p={p} save={saveProject} /></TabsContent>
           <TabsContent value="takeoff"><Takeoff projectId={id!} tenantId={tenantId} qtys={qtys} reload={load} /></TabsContent>
+          <TabsContent value="blueprints">{tab === "blueprints" && <BlueprintViewer projectId={id!} tenantId={tenantId} onImport={() => setImportOpen(true)} onOpenTakeoff={() => setTab("takeoff")} reloadKey={blueprintReload} />}</TabsContent>
           <TabsContent value="estimate"><Estimate projectId={id!} tenantId={tenantId} qtys={qtys} project={p} /></TabsContent>
           <TabsContent value="budget"><BudgetTab projectId={id!} tenantId={tenantId} /></TabsContent>
           <TabsContent value="buyout"><BuyoutTab projectId={id!} tenantId={tenantId} /></TabsContent>
@@ -88,7 +96,7 @@ export default function CommercialProjectDetail() {
           <TabsContent value="history"><History projectId={id!} /></TabsContent>
         </Tabs>
       </div>
-      <CommercialImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={load} projectId={id} />
+      <CommercialImportDialog open={importOpen} onOpenChange={setImportOpen} onDone={() => { load(); setBlueprintReload((n) => n + 1); }} projectId={id} />
     </GlobalLayout>
   );
 }
