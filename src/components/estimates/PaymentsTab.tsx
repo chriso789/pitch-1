@@ -749,6 +749,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
         });
         if (result.error) {
           console.warn('Invoice PDF saved with warning:', result.error);
+          if (!result.filePath) toast.warning('Invoice created, but the PDF could not be saved. It will be rebuilt when you view or send it.');
         }
       } catch (pdfErr: any) {
         console.error('Failed to generate invoice PDF:', pdfErr);
@@ -926,6 +927,59 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
     },
     onError: (err: Error) => toast.error(err.message),
   });
+
+  // Rebuild a missing invoice PDF from the saved invoice record.
+  const rebuildInvoicePdf = async (inv: any): Promise<boolean> => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || !activeTenantId) return false;
+      const customer = { name: '', address: '', email: '', phone: '' } as Record<string, string>;
+      const { data: pe } = await supabase
+        .from('pipeline_entries')
+        .select('contact_id, contacts!pipeline_entries_contact_id_fkey(first_name,last_name,email,phone,address_street,address_city,address_state,address_zip)')
+        .eq('id', pipelineEntryId)
+        .maybeSingle();
+      const c: any = (pe as any)?.contacts;
+      if (c) {
+        customer.name = [c.first_name, c.last_name].filter(Boolean).join(' ');
+        customer.email = c.email || '';
+        customer.phone = c.phone || '';
+        customer.address = [c.address_street, [c.address_city, c.address_state, c.address_zip].filter(Boolean).join(', ')]
+          .filter(Boolean).join('\n');
+      }
+      const amount = Number(inv.amount) || 0;
+      const rawItems = Array.isArray(inv.line_items) ? inv.line_items : [];
+      const lineItems: InvoiceLineItem[] = rawItems.length
+        ? rawItems
+        : [{ description: 'Invoice', qty: 1, unit: 'lot', unit_cost: amount, line_total: amount }];
+      const paidOnInvoice = Math.max(0, amount - Number(inv.balance ?? amount));
+      const payUrl = await resolveInvoicePayUrl({ tenantId: activeTenantId, pipelineEntryId, invoiceNumber: inv.invoice_number }).catch(() => null);
+      const res = await generateAndSaveInvoicePdf({
+        tenantId: activeTenantId,
+        pipelineEntryId,
+        userId: user.id,
+        data: {
+          invoiceNumber: inv.invoice_number,
+          invoiceDate: format(new Date(inv.created_at || Date.now()), 'MMM d, yyyy'),
+          dueDate: inv.due_date ? format(new Date(inv.due_date + 'T00:00:00'), 'MMM d, yyyy') : null,
+          notes: inv.notes || null,
+          lineItems,
+          amount,
+          company: companyInfo,
+          customer,
+          alreadyPaid: paidOnInvoice,
+          paymentHistory: [],
+          contractTotal: Number(sellingPrice) || 0,
+          payUrl,
+        },
+      });
+      if (!res.filePath) console.error('Invoice PDF rebuild failed:', res.error);
+      return !!res.filePath;
+    } catch (e) {
+      console.error('Invoice PDF rebuild failed:', e);
+      return false;
+    }
+  };
 
   const deleteInvoiceMutation = useMutation({
     mutationFn: async (inv: any) => {
@@ -2270,6 +2324,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                           defaultEmail={(inv as any).customer_email ?? null}
                           defaultPhone={(inv as any).customer_phone ?? null}
                           isVoid={inv.status === 'void'}
+                          onEnsurePdf={() => rebuildInvoicePdf(inv)}
                         />
                       </div>
 

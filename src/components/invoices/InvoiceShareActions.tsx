@@ -33,6 +33,8 @@ interface Props {
   defaultEmail?: string | null;
   defaultPhone?: string | null;
   isVoid?: boolean;
+  /** Rebuilds and saves the invoice PDF when it is missing. */
+  onEnsurePdf?: () => Promise<boolean>;
 }
 
 type Channel = 'email' | 'sms';
@@ -45,6 +47,7 @@ export function InvoiceShareActions({
   defaultEmail,
   defaultPhone,
   isVoid,
+  onEnsurePdf,
 }: Props) {
   const [viewing, setViewing] = useState(false);
   const [openChannel, setOpenChannel] = useState<Channel | null>(null);
@@ -74,19 +77,28 @@ export function InvoiceShareActions({
   const safeNumber = invoiceNumber.replace(/[^A-Za-z0-9_-]/g, '_');
   const pdfPath = `${tenantId}/${pipelineEntryId}/invoices/${safeNumber}.pdf`;
 
+  const pdfExists = async () => {
+    const { data, error } = await supabase.storage.from('documents').createSignedUrl(pdfPath, 60);
+    return !error && !!data?.signedUrl;
+  };
+  // Make sure the PDF is saved; rebuild it once if it is missing.
+  const ensurePdf = async () => {
+    if (await pdfExists()) return true;
+    if (!onEnsurePdf) return false;
+    const ok = await onEnsurePdf();
+    return ok && (await pdfExists());
+  };
+
   const [previewOpen, setPreviewOpen] = useState(false);
   const openView = async () => {
     setViewing(true);
     try {
       // Confirm the PDF exists, then show it in-app (never navigate to the storage host,
       // which ad/privacy blockers often block).
-      const { data, error } = await supabase.storage
-        .from('documents')
-        .createSignedUrl(pdfPath, 60);
-      if (error || !data?.signedUrl) throw error ?? new Error('no_url');
+      if (!(await ensurePdf())) throw new Error('no_url');
       setPreviewOpen(true);
     } catch (e) {
-      toast.error('Invoice PDF not available yet. Save the invoice first.');
+      toast.error("Couldn't create the invoice PDF. Please try again.");
     } finally {
       setViewing(false);
     }
@@ -119,6 +131,7 @@ export function InvoiceShareActions({
     }
     setSubmitting(true);
     try {
+      if (!(await ensurePdf())) throw new Error("Couldn't create the invoice PDF to send. Please try again.");
       let sent = 0;
       let lastError: string | null = null;
       for (const target of targets) {
