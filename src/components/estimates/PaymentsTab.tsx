@@ -157,6 +157,8 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
   const [generatingCloseout, setGeneratingCloseout] = useState(false);
   const [closeoutDocs, setCloseoutDocs] = useState<{ label: string; filePath?: string; filename: string }[]>([]);
   const [includePaymentsOnInvoice, setIncludePaymentsOnInvoice] = useState(true);
+  // Payments the user chose NOT to apply to the invoice being created.
+  const [excludedPaymentIds, setExcludedPaymentIds] = useState<Set<string>>(new Set());
 
   // Fetch latest estimate from enhanced_estimates (any status except void/cancelled)
   const { data: enhancedEstimates } = useQuery({
@@ -470,14 +472,23 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
   // True remaining-billable balance: contract − recorded payments −
   // outstanding (non-void) invoice balances. This is what a new invoice
   // is allowed to total, unless the user explicitly overrides.
+  const appliedPayments = useMemo(
+    () => (payments || []).filter((p: any) => !excludedPaymentIds.has(p.id)),
+    [payments, excludedPaymentIds],
+  );
+  const appliedPaid = appliedPayments.reduce(
+    (sum, p: any) => sum + (Number(p.amount) - Number(p.cc_fee_amount || 0)),
+    0,
+  );
+
   const remainingInvoiceBalance = useMemo(
     () =>
       computeRemainingInvoiceBalance({
         sellingPrice,
-        payments,
+        payments: appliedPayments,
         outstandingInvoices: invoices,
       }),
-    [sellingPrice, payments, invoices],
+    [sellingPrice, appliedPayments, invoices],
   );
 
   const remainingValidation = useMemo(
@@ -586,14 +597,14 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
     // re-bills the full contract by default.
     const remaining = computeRemainingInvoiceBalance({
       sellingPrice,
-      payments,
+      payments: appliedPayments,
       outstandingInvoices: invoices,
     });
 
     setInvoiceGroups(scaleGroupsToInvoiceBalance(invoiceReadyGroups, remaining));
     // Re-opening the dialog should always reset the override gate.
     setOverrideRemaining(false);
-  }, [showInvoiceDialog, loadingPayments, loadingInvoices, enhancedEstimates, legacyEstimates, payments, invoices, sellingPrice, approvedChangeOrders]);
+  }, [showInvoiceDialog, loadingPayments, loadingInvoices, enhancedEstimates, legacyEstimates, appliedPayments, invoices, sellingPrice, approvedChangeOrders]);
 
   const createInvoiceMutation = useMutation({
     mutationFn: async () => {
@@ -725,8 +736,8 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
             amount,
             company: companyInfo,
             customer,
-            alreadyPaid: totalPaid || 0,
-            paymentHistory: (payments || []).map((p: any) => ({
+            alreadyPaid: appliedPaid || 0,
+            paymentHistory: appliedPayments.map((p: any) => ({
               date: format(new Date(p.payment_date), 'MMM d, yyyy'),
               amount: Number(p.amount) || 0,
               method: p.payment_method || '',
@@ -1557,7 +1568,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
 
       {/* Action Buttons */}
       <div className="flex gap-2">
-        <Dialog open={showInvoiceDialog} onOpenChange={setShowInvoiceDialog}>
+        <Dialog open={showInvoiceDialog} onOpenChange={(o) => { if (o) setExcludedPaymentIds(new Set()); setShowInvoiceDialog(o); }}>
           <DialogTrigger asChild>
             <Button size="sm" variant="outline" className="flex-1">
               <FileText className="h-4 w-4 mr-1" />
@@ -1571,6 +1582,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
             <div className="space-y-4 py-2">
               {/* Previous payments context */}
               {totalPaid > 0 && (
+                <div className="space-y-2">
                 <div className="grid grid-cols-3 gap-2 p-3 bg-muted/50 rounded-lg">
                   <div>
                     <p className="text-[10px] text-muted-foreground">Contract</p>
@@ -1578,14 +1590,45 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                   </div>
                   <div>
                     <p className="text-[10px] text-muted-foreground">Already Paid</p>
-                    <p className="text-xs font-bold text-green-600">{formatCurrency(totalPaid)}</p>
+                    <p className="text-xs font-bold text-green-600">{formatCurrency(appliedPaid)}</p>
                   </div>
                   <div>
                     <p className="text-[10px] text-muted-foreground">Remaining</p>
-                    <p className={cn("text-xs font-bold", contractBalance > 0 ? "text-yellow-600" : "text-green-600")}>
-                      {formatCurrency(contractBalance)}
+                    <p className={cn("text-xs font-bold", sellingPrice - appliedPaid > 0 ? "text-yellow-600" : "text-green-600")}>
+                      {formatCurrency(sellingPrice - appliedPaid)}
                     </p>
                   </div>
+                </div>
+                <div className="rounded-lg border p-3 space-y-2">
+                  <p className="text-xs font-semibold">Previous payments on this invoice</p>
+                  {(payments || []).map((p: any) => (
+                    <label key={p.id} className="flex items-center justify-between gap-2 text-xs cursor-pointer">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Checkbox
+                          checked={!excludedPaymentIds.has(p.id)}
+                          onCheckedChange={(v) =>
+                            setExcludedPaymentIds((prev) => {
+                              const next = new Set(prev);
+                              if (v) next.delete(p.id); else next.add(p.id);
+                              return next;
+                            })
+                          }
+                          aria-label={`Apply payment of ${formatCurrency(Number(p.amount) || 0)}`}
+                        />
+                        <span className="truncate">
+                          {format(new Date(p.payment_date), 'MMM d, yyyy')}
+                          {p.payment_method ? ` · ${p.payment_method}` : ''}
+                        </span>
+                      </span>
+                      <span className="font-semibold text-green-600 shrink-0">
+                        {formatCurrency(Number(p.amount) || 0)}
+                      </span>
+                    </label>
+                  ))}
+                  <p className="text-[10px] text-muted-foreground">
+                    Checked payments are deducted from this invoice and listed on it. Uncheck to leave a payment off.
+                  </p>
+                </div>
                 </div>
               )}
 
