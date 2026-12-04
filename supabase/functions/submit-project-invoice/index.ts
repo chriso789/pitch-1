@@ -1,4 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { verifyAuthAndTenant } from "../_shared/auth-tenant.ts";
+import { isTenantInvoiceDocument, resolveInvoiceTarget } from "./invoice-target.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -11,22 +12,11 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
-
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      throw new Error('No authorization header');
-    }
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser(
-      authHeader.replace('Bearer ', '')
-    );
-
-    if (authError || !user) {
-      throw new Error('Unauthorized');
-    }
+    // Authenticated tenant route: the active company comes from the verified
+    // caller membership and per-tab company header, never from the JSON body.
+    const auth = await verifyAuthAndTenant(req, req.headers.get('x-pitch-tenant'));
+    if (auth.error) return auth.error;
+    const { supabase, tenantId, userId } = auth;
 
     const { 
       project_id,
@@ -65,40 +55,21 @@ Deno.serve(async (req) => {
     const targetType = project_id ? 'project' : 'pipeline_entry';
     console.log(`[submit-project-invoice] Submitting ${invoice_type} invoice for ${targetType}: ${targetId}`);
 
-    // Get user's tenant
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('tenant_id')
-      .eq('id', user.id)
-      .single();
+    // Verify every supplied target against the active company before using
+    // the service-role client for any subsequent reads or writes.
+    const target = await resolveInvoiceTarget(
+      supabase,
+      tenantId,
+      project_id || null,
+      pipeline_entry_id || null,
+      change_order_id || null,
+    );
+    const effectiveProjectId = target.projectId;
+    const effectivePipelineEntryId = target.pipelineEntryId;
+    const validatedChangeOrder = target.changeOrder;
 
-    if (!profile?.tenant_id) {
-      throw new Error('User has no tenant');
-    }
-
-    // Get project's pipeline_entry_id if project_id is provided
-    let effectivePipelineEntryId = pipeline_entry_id;
-    if (project_id && !effectivePipelineEntryId) {
-      const { data: project } = await supabase
-        .from('projects')
-        .select('pipeline_entry_id')
-        .eq('id', project_id)
-        .single();
-      effectivePipelineEntryId = project?.pipeline_entry_id;
-    }
-
-    // Reverse lookup: if caller only supplied pipeline_entry_id, resolve the
-    // matching project_id so invoices uploaded from the Lead page are also
-    // visible everywhere that filters by project_id (CostReconciliationPanel,
-    // Production view, etc.).
-    let effectiveProjectId = project_id;
-    if (!effectiveProjectId && effectivePipelineEntryId) {
-      const { data: matchedProject } = await supabase
-        .from('projects')
-        .select('id')
-        .eq('pipeline_entry_id', effectivePipelineEntryId)
-        .maybeSingle();
-      effectiveProjectId = matchedProject?.id ?? null;
+    if (document_url && !isTenantInvoiceDocument(String(document_url), tenantId)) {
+      throw new Error('Invoice file not found in your company storage');
     }
 
 
@@ -111,6 +82,7 @@ Deno.serve(async (req) => {
         .from('pipeline_entries')
         .select('contact_id')
         .eq('id', effectivePipelineEntryId)
+        .eq('tenant_id', tenantId)
         .maybeSingle();
       if (pe?.contact_id) {
         const { data: c } = await supabase
@@ -152,7 +124,7 @@ Deno.serve(async (req) => {
         const { data: dupes } = await supabase
           .from('project_cost_invoices')
           .select('id, invoice_number, invoice_date, invoice_amount, project_id, pipeline_entry_id')
-          .eq('tenant_id', profile.tenant_id)
+          .eq('tenant_id', tenantId)
           .ilike('vendor_name', vendor_name)
           .ilike('invoice_number', invoice_number)
           .is('duplicate_of', null)
@@ -170,7 +142,7 @@ Deno.serve(async (req) => {
           const { data: candidates } = await supabase
             .from('project_cost_invoices')
             .select('id, invoice_number, invoice_date, invoice_amount, project_id, pipeline_entry_id')
-            .eq('tenant_id', profile.tenant_id)
+            .eq('tenant_id', tenantId)
             .ilike('vendor_name', vendor_name)
             .eq('invoice_amount', amt)
             .is('duplicate_of', null)
@@ -204,7 +176,7 @@ Deno.serve(async (req) => {
         const { data: dupes } = await supabase
           .from('project_cost_invoices')
           .select('id, invoice_number, invoice_date, invoice_amount, project_id, pipeline_entry_id')
-          .eq('tenant_id', profile.tenant_id)
+          .eq('tenant_id', tenantId)
           .ilike('vendor_name', vendor_name)
           .eq('invoice_date', invoice_date)
           .eq('invoice_amount', amt)
@@ -221,6 +193,7 @@ Deno.serve(async (req) => {
           .from('project_cost_invoices')
           .select('id, invoice_number, invoice_date, invoice_amount, project_id, pipeline_entry_id')
           .eq('id', duplicateOf)
+          .eq('tenant_id', tenantId)
           .single();
         return new Response(
           JSON.stringify({
@@ -238,7 +211,7 @@ Deno.serve(async (req) => {
     const { data: invoice, error: invoiceError } = await supabase
       .from('project_cost_invoices')
       .insert({
-        tenant_id: profile.tenant_id,
+        tenant_id: tenantId,
         project_id: effectiveProjectId || null,
         pipeline_entry_id: effectivePipelineEntryId || null,
         change_order_id: change_order_id || null,
@@ -256,7 +229,7 @@ Deno.serve(async (req) => {
         status: document_url ? 'verified' : 'pending',
         duplicate_of: duplicateOf,
         service_address: serviceAddress,
-        created_by: user.id
+        created_by: userId
       })
       .select()
       .single();
@@ -271,7 +244,7 @@ Deno.serve(async (req) => {
     // Persist line items for searchable color/style/brand history
     if (Array.isArray(line_items) && line_items.length > 0) {
       const rows = line_items.map((li: any, idx: number) => ({
-        tenant_id: profile.tenant_id,
+        tenant_id: tenantId,
         invoice_id: invoice.id,
         project_id: effectiveProjectId || null,
         pipeline_entry_id: effectivePipelineEntryId || null,
@@ -305,11 +278,7 @@ Deno.serve(async (req) => {
     // (cost + overhead% + profit%) so the user sees real materials, not a one-liner.
     if (change_order_id && Array.isArray(line_items) && line_items.length > 0) {
       try {
-        const { data: co } = await supabase
-          .from('change_orders')
-          .select('id, line_items')
-          .eq('id', change_order_id)
-          .single();
+        const co = validatedChangeOrder;
         if (co) {
           const container: any = (co.line_items as any) || {};
           const existing: any[] = Array.isArray(container.items) ? container.items : [];
@@ -361,7 +330,9 @@ Deno.serve(async (req) => {
               labor_total: newLabor,
               cost_impact: sellingPrice,
             })
-            .eq('id', change_order_id);
+            .eq('id', change_order_id)
+            .eq('project_id', effectiveProjectId)
+            .eq('tenant_id', tenantId);
           if (coErr) {
             console.error('[submit-project-invoice] Failed to merge line items into CO:', coErr);
           } else {
@@ -382,7 +353,7 @@ Deno.serve(async (req) => {
       const { data: docRecord, error: docError } = await supabase
         .from('documents')
         .insert({
-          tenant_id: profile.tenant_id,
+          tenant_id: tenantId,
           pipeline_entry_id: effectivePipelineEntryId || null,
           project_id: effectiveProjectId || null,
           document_type: docType,
@@ -394,7 +365,7 @@ Deno.serve(async (req) => {
           invoice_number: invoice_number || null,
           linked_invoice_id: invoice.id,
           service_address: serviceAddress,
-          uploaded_by: user.id,
+          uploaded_by: userId,
         })
         .select()
         .single();

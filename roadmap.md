@@ -160,3 +160,9 @@
 ## Website and search positioning (2026-12-01)
 - [x] Replace AI-powered public marketing wording and search/social descriptions with advanced construction CRM value positioning; preserve functionality and feature names
 - [x] Verified home, features, pricing, comparison and terms pages plus home search/social descriptions in the preview; build OK. Live search changes require publishing and Google recrawling
+
+## Invoice submission company access (2026-12-04)
+- [x] Restore signed-in execution of the shared company-membership helper with caller permissions; anonymous execution remains denied
+- [x] Verify active company membership and tenant-owning project/lead/change-order/file targets before invoice writes; deploy invoice, marketing ROI and SRS callers with the shared membership correction
+- [x] Five invoice-target tests and four active-membership tests pass; unsigned/invalid invoice calls return 401; preview build OK
+- [ ] Signed-in real invoice retry/read-back — BLOCKED: external unmanaged Supabase authentication prevents a sandbox user session

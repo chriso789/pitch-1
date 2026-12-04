@@ -14,6 +14,29 @@ export type AuthResult =
   | { error: Response }
   | { error: null; userId: string; tenantId: string; isMaster: boolean; supabase: any };
 
+export function selectVerifiedTenant(
+  requestedTenantId: string | null | undefined,
+  profile: { tenant_id: string | null; active_tenant_id: string | null },
+  accessibleTenants: Set<string>,
+  isMaster: boolean,
+): string | null {
+  const tenantId = requestedTenantId ?? profile.active_tenant_id ?? profile.tenant_id ?? null;
+  if (!tenantId || (!isMaster && !accessibleTenants.has(tenantId))) return null;
+  return tenantId;
+}
+
+export function collectAccessibleTenants(
+  profile: { tenant_id: string | null },
+  accessRows: Array<{ tenant_id: string | null }>,
+): Set<string> {
+  // active_tenant_id is a selection, not proof of membership. Only the home
+  // company and active access grants authorize a company.
+  return new Set<string>([
+    ...(profile.tenant_id ? [profile.tenant_id] : []),
+    ...accessRows.map((row) => row.tenant_id).filter((tenantId): tenantId is string => Boolean(tenantId)),
+  ]);
+}
+
 function jsonError(message: string, status: number): Response {
   return new Response(JSON.stringify({ error: message }), {
     status,
@@ -75,24 +98,13 @@ export async function verifyAuthAndTenant(
   const { data: accessRows } = await supabase
     .from("user_company_access")
     .select("tenant_id")
-    .eq("user_id", userId);
-  const accessibleTenants = new Set<string>([
-    ...(profile.tenant_id ? [profile.tenant_id] : []),
-    ...(profile.active_tenant_id ? [profile.active_tenant_id] : []),
-    ...((accessRows ?? []).map((r: any) => r.tenant_id).filter(Boolean)),
-  ]);
+    .eq("user_id", userId)
+    .eq("is_active", true);
+  const accessibleTenants = collectAccessibleTenants(profile, accessRows ?? []);
 
-  let tenantId = requestedTenantId ?? profile.active_tenant_id ?? profile.tenant_id ?? null;
-
-  if (requestedTenantId) {
-    if (!isMaster && !accessibleTenants.has(requestedTenantId)) {
-      return { error: jsonError("Forbidden: not a member of requested tenant", 403) } as AuthResult;
-    }
-    tenantId = requestedTenantId;
-  }
-
+  const tenantId = selectVerifiedTenant(requestedTenantId, profile, accessibleTenants, isMaster);
   if (!tenantId) {
-    return { error: jsonError("No tenant context available", 400) } as AuthResult;
+    return { error: jsonError("Forbidden: not an active member of requested tenant", 403) } as AuthResult;
   }
 
   return { error: null, userId, tenantId, isMaster, supabase };
