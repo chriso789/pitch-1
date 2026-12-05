@@ -1,0 +1,71 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { PaymentsTab } from '@/components/estimates/PaymentsTab';
+
+const { invoke, metadata } = vi.hoisted(() => ({
+  invoke: vi.fn(async () => ({ data: { ok: false, error: 'Test stops before saving' }, error: null })),
+  metadata: { combine_estimates: true, selected_estimate_ids: ['roof', 'siding'], selected_estimate_id: 'roof' },
+}));
+vi.mock('@/hooks/useActiveTenantId', () => ({ useActiveTenantId: () => ({ activeTenantId: 'tenant', profile: { role: 'owner' } }) }));
+vi.mock('@/hooks/useEffectiveTenantId', () => ({ useEffectiveTenantId: () => 'tenant' }));
+vi.mock('@/hooks/useCompanyInfo', () => ({ useCompanyInfo: () => ({ data: {} }) }));
+vi.mock('@/lib/edgeApi', () => ({ edgeApi: {} }));
+vi.mock('@/lib/invoices/invoicePdfGenerator', () => ({ generateAndSaveInvoicePdf: vi.fn() }));
+vi.mock('@/lib/invoices/resolveInvoicePayUrl', () => ({ resolveInvoicePayUrl: vi.fn() }));
+vi.mock('@/lib/closeout/closeoutPdfGenerator', () => ({ generateCloseoutDocuments: vi.fn() }));
+vi.mock('@/components/invoices/InvoiceEmailActions', () => ({ InvoiceEmailActions: () => null }));
+vi.mock('@/components/invoices/InvoiceShareActions', () => ({ InvoiceShareActions: () => null }));
+vi.mock('@/integrations/supabase/client', () => ({ supabase: {
+  auth: { getUser: async () => ({ data: { user: { id: 'user' } } }) },
+  functions: { invoke },
+  from: (table: string) => {
+    const rows: Record<string, unknown> = {
+      pipeline_entries: { metadata },
+      enhanced_estimates: [
+        { id: 'draft', estimate_number: 'EST-003', display_name: 'New draft', selling_price: 9000, line_items: {} },
+        { id: 'roof', estimate_number: 'EST-001', display_name: 'Roofing', selling_price: 4000, line_items: {} },
+        { id: 'siding', estimate_number: 'EST-002', display_name: 'Siding', selling_price: 2000, line_items: {} },
+      ],
+      project_payments: [{ id: 'payment', amount: 2500, payment_date: '2026-07-12', payment_method: 'check' }],
+    };
+    const result = { data: rows[table] ?? [], error: null };
+    const query = {
+      select: () => query, eq: () => query, not: () => query, order: () => query, limit: () => query,
+      single: () => query, maybeSingle: () => query,
+      then: (resolve: (value: typeof result) => unknown) => Promise.resolve(result).then(resolve),
+    };
+    return query;
+  },
+} }));
+
+describe('project invoice estimate selection', () => {
+  it('loads budget estimates, preserves deselection across payment changes, and submits only selected estimates', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><MemoryRouter>
+      <PaymentsTab pipelineEntryId="project" sellingPrice={6000} />
+    </MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Invoice', exact: true }));
+    const roof = await screen.findByRole('checkbox', { name: 'Include EST-001 — Roofing on invoice' });
+    const siding = screen.getByRole('checkbox', { name: 'Include EST-002 — Siding on invoice' });
+    const draft = screen.getByRole('checkbox', { name: 'Include EST-003 — New draft on invoice' });
+    expect(roof).toBeChecked();
+    expect(siding).toBeChecked();
+    expect(draft).not.toBeChecked();
+    await screen.findByRole('button', { name: 'Create Invoice — $3,500.00' });
+
+    fireEvent.click(roof);
+    await screen.findByRole('button', { name: 'Create Invoice — $1,166.67' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Apply payment of $2,500.00' }));
+    await screen.findByRole('button', { name: 'Create Invoice — $2,000.00' });
+    expect(roof).not.toBeChecked();
+    expect(siding).toBeChecked();
+    expect(metadata.selected_estimate_ids).toEqual(['roof', 'siding']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Invoice — $2,000.00' }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('invoice-create', expect.objectContaining({
+      body: expect.objectContaining({ line_items: [expect.objectContaining({ description: 'EST-002 — Siding', line_total: 2000 })] }),
+    })));
+  });
+});

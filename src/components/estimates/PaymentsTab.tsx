@@ -37,9 +37,9 @@ import { generateCloseoutDocuments } from '@/lib/closeout/closeoutPdfGenerator';
 
 import {
   computeRemainingInvoiceBalance,
-  scaleGroupsToInvoiceBalance as scaleGroupsToInvoiceBalanceShared,
   validateInvoiceAgainstRemaining,
 } from '@/lib/invoices/invoiceBalance';
+import { budgetEstimateIds, invoiceEstimateGroup, scaleSelectedInvoiceGroups } from '@/lib/invoices/estimateSelection';
 
 interface PaymentsTabProps {
   pipelineEntryId: string;
@@ -107,6 +107,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
     if (!showInvoiceDialog) return;
     queryClient.invalidateQueries({ queryKey: ['enhanced-estimate-line-items', pipelineEntryId] });
     queryClient.invalidateQueries({ queryKey: ['legacy-estimate-line-items', pipelineEntryId] });
+    queryClient.invalidateQueries({ queryKey: ['pipeline-entry-metadata', pipelineEntryId] });
     queryClient.invalidateQueries({ queryKey: ['invoice-builder-change-orders', pipelineEntryId] });
   }, [showInvoiceDialog, pipelineEntryId, queryClient]);
   const [showPaymentDialog, setShowPaymentDialog] = useState(false);
@@ -160,41 +161,58 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
   // Payments the user chose NOT to apply to the invoice being created.
   const [excludedPaymentIds, setExcludedPaymentIds] = useState<Set<string>>(new Set());
 
-  // Fetch latest estimate from enhanced_estimates (any status except void/cancelled)
-  const { data: enhancedEstimates } = useQuery({
-    queryKey: ['enhanced-estimate-line-items', pipelineEntryId],
+  const { data: invoiceProject, isLoading: loadingInvoiceProject, error: invoiceProjectError } = useQuery({
+    queryKey: ['pipeline-entry-metadata', pipelineEntryId, effectiveTenantId],
+    queryFn: async () => {
+      if (!effectiveTenantId) return null;
+      const { data, error } = await supabase.from('pipeline_entries').select('metadata')
+        .eq('id', pipelineEntryId).eq('tenant_id', effectiveTenantId).single();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!effectiveTenantId,
+    staleTime: 0,
+  });
+
+  // Show every eligible project estimate, not just the newest draft.
+  const { data: enhancedEstimates, isLoading: loadingEnhancedEstimates, error: enhancedEstimatesError } = useQuery({
+    queryKey: ['enhanced-estimate-line-items', pipelineEntryId, effectiveTenantId],
     staleTime: 0,
     refetchOnMount: 'always',
     queryFn: async () => {
+      if (!effectiveTenantId) return [];
       const { data, error } = await supabase
         .from('enhanced_estimates')
-        .select('id, line_items, selling_price, status')
+        .select('id, estimate_number, display_name, line_items, selling_price, status')
         .eq('pipeline_entry_id', pipelineEntryId)
+        .eq('tenant_id', effectiveTenantId)
         .not('status', 'in', '(rejected,expired)')
-        .order('created_at', { ascending: false })
-        .limit(1);
+        .order('created_at', { ascending: false });
       if (error) throw error;
       return data || [];
     },
+    enabled: !!effectiveTenantId,
   });
 
   // Fallback: fetch from legacy estimates table if enhanced_estimates is empty
-  const { data: legacyEstimates } = useQuery({
-    queryKey: ['legacy-estimate-line-items', pipelineEntryId],
+  const { data: legacyEstimates, isLoading: loadingLegacyEstimates, error: legacyEstimatesError } = useQuery({
+    queryKey: ['legacy-estimate-line-items', pipelineEntryId, effectiveTenantId],
     staleTime: 0,
     refetchOnMount: 'always',
     queryFn: async () => {
+      if (!effectiveTenantId) return [];
       const { data, error } = await supabase
         .from('estimates')
-        .select('id, line_items, status')
+        .select('id, estimate_number, line_items, status')
         .eq('pipeline_entry_id', pipelineEntryId)
+        .eq('tenant_id', effectiveTenantId)
         .not('status', 'in', '(rejected,expired)')
         .order('created_at', { ascending: false })
         .limit(1);
       if (error) throw error;
       return data || [];
     },
-    enabled: (enhancedEstimates || []).length === 0,
+    enabled: !!effectiveTenantId && !loadingEnhancedEstimates && (enhancedEstimates || []).length === 0,
   });
 
   // Fetch approved change orders for this pipeline entry so their line items
@@ -382,9 +400,6 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
   const groupTotal = (g: InvoiceGroup) =>
     g.children.filter((c) => c.selected).reduce((s, c) => s + (Number(c.line_total) || 0), 0);
 
-  const scaleGroupsToInvoiceBalance = (groups: InvoiceGroup[], targetBalance: number) =>
-    scaleGroupsToInvoiceBalanceShared(groups, targetBalance);
-
   const invoiceSubtotal = useMemo(
     () => invoiceGroups.filter((g) => g.selected).reduce((sum, g) => sum + groupTotal(g), 0),
     [invoiceGroups]
@@ -514,65 +529,33 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
     }
   }, [searchParams, showInvoiceDialog, setSearchParams]);
 
+  const loadingInvoiceEstimates = !effectiveTenantId || loadingInvoiceProject || loadingEnhancedEstimates ||
+    ((enhancedEstimates || []).length === 0 && loadingLegacyEstimates);
+  const invoiceEstimatesError = invoiceProjectError || enhancedEstimatesError || legacyEstimatesError;
+  const budgetSelectedIds = budgetEstimateIds(invoiceProject?.metadata, enhancedEstimates || []);
+  const invoiceDraftIdentity = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!showInvoiceDialog) invoiceDraftIdentity.current = null;
+  }, [showInvoiceDialog]);
+
   useEffect(() => {
     if (!showInvoiceDialog) return;
     // Wait for payments and outstanding invoices to load so the default
     // truly reflects the remaining balance. Otherwise the first pass would
     // treat this project as unpaid and default the invoice to the full
     // contract amount.
-    if (loadingPayments || loadingInvoices) return;
+    if (loadingPayments || loadingInvoices || loadingInvoiceEstimates || invoiceEstimatesError) return;
 
-    const enhancedEst = (enhancedEstimates || [])[0];
     const legacyEst = (legacyEstimates || [])[0];
-    const baseItems = enhancedEst?.line_items
-      ? parseLineItems(enhancedEst, 'enhanced')
-      : legacyEst?.line_items
-        ? parseLineItems(legacyEst, 'legacy')
-        : [];
-
-    // Build trade groups from base estimate items (selling-price scaled).
-    const tradeGroups: InvoiceGroup[] = [];
-    if (baseItems.length > 0) {
-      // Step 1: scale costs → selling price.
-      const costTotal = baseItems.reduce((s, i) => s + i.line_total, 0);
-      const targetSellingPrice = enhancedEst?.selling_price
-        ? Number(enhancedEst.selling_price)
-        : sellingPrice;
-      const markupScale =
-        costTotal > 0 && targetSellingPrice > 0 ? targetSellingPrice / costTotal : 1;
-      const sellingPriceItems = baseItems.map((item) => {
-        if (markupScale === 1) return item;
-        const newTotal = Math.round(item.line_total * markupScale * 100) / 100;
-        const qty = Number(item.qty) || 1;
-        const newUnitCost = qty > 0 ? Math.round((newTotal / qty) * 100) / 100 : item.unit_cost;
-        return { ...item, unit_cost: newUnitCost, line_total: newTotal };
-      });
-
-      // Group by trade_type, preserving order of first appearance.
-      const order: string[] = [];
-      const byTrade = new Map<string, { label: string; items: (InvoiceLineItem & { selected: boolean })[] }>();
-      sellingPriceItems.forEach((it) => {
-        const tradeType = (it.trade_type || 'roofing').toString();
-        const tradeLabel =
-          it.trade_label ||
-          tradeType.charAt(0).toUpperCase() + tradeType.slice(1);
-        if (!byTrade.has(tradeType)) {
-          order.push(tradeType);
-          byTrade.set(tradeType, { label: tradeLabel, items: [] });
-        }
-        byTrade.get(tradeType)!.items.push(it);
-      });
-      order.forEach((tradeType) => {
-        const g = byTrade.get(tradeType)!;
-        tradeGroups.push({
-          key: `trade:${tradeType}`,
-          kind: 'trade',
-          label: `${g.label} — Labor & Materials`,
-          selected: true,
-          expanded: false,
-          children: g.items,
-        });
-      });
+    const selectedIds = budgetEstimateIds(invoiceProject?.metadata, enhancedEstimates || []);
+    const tradeGroups = (enhancedEstimates || []).map(estimate => invoiceEstimateGroup(
+      estimate, parseLineItems(estimate, 'enhanced'), selectedIds.includes(estimate.id),
+    ) as InvoiceGroup);
+    if (tradeGroups.length === 0 && legacyEst) {
+      tradeGroups.push(invoiceEstimateGroup(
+        { ...legacyEst, selling_price: sellingPrice }, parseLineItems(legacyEst, 'legacy'), true,
+      ) as InvoiceGroup);
     }
 
     // One group per approved change order.
@@ -601,13 +584,25 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
       outstandingInvoices: invoices,
     });
 
-    setInvoiceGroups(scaleGroupsToInvoiceBalance(invoiceReadyGroups, remaining));
+    const identity = `${effectiveTenantId}:${pipelineEntryId}:${invoiceReadyGroups.map(group => group.key).join(',')}:${selectedIds.join(',')}`;
+    setInvoiceGroups(previous => {
+      // Payment choices/refetches must not re-check an estimate the user unchecked.
+      const keepSelection = invoiceDraftIdentity.current === identity;
+      const previousByKey = new Map(previous.map(group => [group.key, group]));
+      const groups = invoiceReadyGroups.map(group => {
+        const existing = keepSelection ? previousByKey.get(group.key) : undefined;
+        return existing ? { ...group, selected: existing.selected, expanded: existing.expanded } : group;
+      });
+      invoiceDraftIdentity.current = identity;
+      return scaleSelectedInvoiceGroups(groups, remaining);
+    });
     // Re-opening the dialog should always reset the override gate.
     setOverrideRemaining(false);
-  }, [showInvoiceDialog, loadingPayments, loadingInvoices, enhancedEstimates, legacyEstimates, appliedPayments, invoices, sellingPrice, approvedChangeOrders]);
+  }, [showInvoiceDialog, loadingPayments, loadingInvoices, loadingInvoiceEstimates, invoiceEstimatesError, invoiceProject, effectiveTenantId, pipelineEntryId, enhancedEstimates, legacyEstimates, appliedPayments, invoices, sellingPrice, approvedChangeOrders]);
 
   const createInvoiceMutation = useMutation({
     mutationFn: async () => {
+      if (loadingInvoiceEstimates || invoiceEstimatesError) throw new Error('Project estimates could not be loaded. Refresh and try again.');
       const selectedGroups = invoiceGroups
         .map((g) => ({ g, total: groupTotal(g) }))
         .filter(({ g, total }) => g.selected && total > 0);
@@ -1689,7 +1684,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
               {/* Grouped Line Items */}
               <div>
                 <div className="flex items-center justify-between">
-                  <Label className="text-sm font-semibold">Line Items</Label>
+                  <Label className="text-sm font-semibold">Estimates & Line Items</Label>
                   <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
                     <Checkbox
                       checked={showLineDetails}
@@ -1698,7 +1693,9 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                     Show item details
                   </label>
                 </div>
-                {invoiceGroups.length === 0 && (
+                {loadingInvoiceEstimates && <p className="text-sm text-muted-foreground py-3">Loading project estimates…</p>}
+                {invoiceEstimatesError && <p className="text-sm text-destructive py-3">Could not load project estimates. Close and reopen this window to retry.</p>}
+                {!loadingInvoiceEstimates && !invoiceEstimatesError && invoiceGroups.length === 0 && (
                   <p className="text-sm text-muted-foreground py-3">No estimate or change orders found. Add a line manually.</p>
                 )}
                 <div className="mt-2 space-y-1">
@@ -1717,6 +1714,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                           <Checkbox
                             checked={group.selected}
                             onCheckedChange={() => toggleGroupSelected(gIdx)}
+                            aria-label={`Include ${group.label} on invoice`}
                           />
                           <Button
                             variant="ghost"
@@ -1749,6 +1747,9 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                             <Trash2 className="h-3 w-3 text-muted-foreground" />
                           </Button>
                         </div>
+                        {group.key.startsWith('estimate:') && budgetSelectedIds.includes(group.key.slice(9)) && (
+                          <p className="px-2 pb-2 text-xs text-muted-foreground">Selected for project budget</p>
+                        )}
 
                         {/* Children (expanded) */}
                         {group.expanded && group.children.length > 0 && (
@@ -2005,6 +2006,8 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                 onClick={() => createInvoiceMutation.mutate()}
                 disabled={
                   createInvoiceMutation.isPending ||
+                  loadingInvoiceEstimates ||
+                  !!invoiceEstimatesError ||
                   invoiceSubtotal <= 0 ||
                   !remainingValidation.ok
                 }

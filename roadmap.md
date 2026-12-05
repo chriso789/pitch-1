@@ -1,5 +1,11 @@
 # Roadmap
 
+## Invoice budget estimate selection (2026-12-05)
+- [x] Show all eligible enhanced project estimates in invoice creation, default to budget-selected estimates, and allow independent invoice selection without changing the budget
+- [x] 32 focused checks pass, including invoice-window selection → payment toggle → selected-only submission; fixed-price totals, distinct estimates, and remaining-balance scaling verified with fixtures
+- [x] Rule audit: invoice creation must show the budget-selected estimates, let staff choose which estimates to bill, and leave budget/sent/paid records unchanged. Read both shared entry points (TotalsTab, ProfitCenterPanel), AR deep-link, saved-estimate budget controls, QuickBooks card/manager and qbo-worker estimate resolution, invoice-create payload persistence, invoice sharing and PDF rebuild paths. Shared invoice window was the missing selector; QuickBooks already resolves selected/combined estimates, and invoice creation/sharing preserves submitted/saved lines. No background job or DB function chooses estimates for this dialog; no existing invoice records changed.
+- [ ] Signed-in project invoice acceptance — BLOCKED: external unmanaged Supabase authentication prevents a sandbox user session
+
 ## Commercial blueprint takeoff and page viewer (2026-12-02)
 - [x] Add a project Blueprints tab with stored-file selection, page thumbnails, original plan-set page numbers, previous/next navigation, fit/zoom/rotate and download
 - [x] Label incomplete plan imports, offer re-import into the same project, and preserve every oversized plan-set part in Documents

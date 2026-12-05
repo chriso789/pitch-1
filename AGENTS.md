@@ -1,5 +1,7 @@
 # Architecture Decisions
 
+- Invoice creation loads all company/project-scoped estimates and defaults selection from budget metadata; invoice checkboxes never rewrite budget selection, and unchecked estimates do not dilute remaining-balance scaling.
+
 - Customer estimate pages keep investment and both signature lines with the final scope chunk; rendered-layout fit passes move legal text to following pages, then shrink the signing page, because clipped lines produce unusable anchors. PDF generation, sending, and signing stamps reject off-page anchors; signing appends a signature page instead of guessing positions over text.
 
 - Photo report PDFs use approved immutable snapshots and Unicode fonts; evidence stays separate from annotations; untraceable evidence blocks export.
