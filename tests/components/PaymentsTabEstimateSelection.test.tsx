@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentsTab } from '@/components/estimates/PaymentsTab';
 
-const { invoke, metadata } = vi.hoisted(() => ({
+const { invoke, metadata, fixture } = vi.hoisted(() => ({
+  fixture: { invoices: [] as Array<{ id: string; created_at: string; invoice_number: string; amount: number; balance: number; status: string }> },
   invoke: vi.fn(async () => ({ data: { ok: false, error: 'Test stops before saving' }, error: null })),
   metadata: { combine_estimates: true, selected_estimate_ids: ['roof', 'siding'], selected_estimate_id: 'roof' },
 }));
@@ -29,6 +30,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
         { id: 'siding', estimate_number: 'EST-002', display_name: 'Siding', selling_price: 2000, line_items: {} },
       ],
       project_payments: [{ id: 'payment', amount: 2500, payment_date: '2026-07-12', payment_method: 'check' }],
+      project_invoices: fixture.invoices,
     };
     const result = { data: rows[table] ?? [], error: null };
     const query = {
@@ -41,6 +43,19 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 } }));
 
 describe('project invoice estimate selection', () => {
+  beforeEach(() => { fixture.invoices = []; invoke.mockClear(); });
+  it('keeps source prices distinct from zero billable amounts when an existing draft covers the contract', async () => {
+    fixture.invoices = [{ id: 'invoice', created_at: '2026-12-05T07:00:00Z', invoice_number: 'INV-001', amount: 6000, balance: 6000, status: 'draft' }];
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><MemoryRouter>
+      <PaymentsTab pipelineEntryId="project" sellingPrice={6000} />
+    </MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Invoice', exact: true }));
+    await screen.findByRole('checkbox', { name: 'Include EST-001 — Roofing on invoice' });
+    expect(screen.getByRole('button', { name: 'Create Invoice — $0.00' })).toBeDisabled();
+    expect(fixture.invoices[0]).toEqual({ id: 'invoice', created_at: '2026-12-05T07:00:00Z', invoice_number: 'INV-001', amount: 6000, balance: 6000, status: 'draft' });
+    expect(invoke).not.toHaveBeenCalled();
+  });
   it('loads budget estimates, preserves deselection across payment changes, and submits only selected estimates', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={queryClient}><MemoryRouter>

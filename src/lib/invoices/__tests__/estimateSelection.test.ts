@@ -54,4 +54,14 @@ describe('invoice estimate selection', () => {
     ], true);
     expect(selectedGroupsTotal([group])).toBe(4000);
   });
+  it('keeps saved estimate prices when an existing invoice leaves nothing available to bill', () => {
+    const groups = [
+      invoiceEstimateGroup({ id: 'repair', selling_price: 1500 }, [], true),
+      invoiceEstimateGroup({ id: 'tile', selling_price: 2500 }, [], true),
+    ];
+    const scaled = scaleSelectedInvoiceGroups(groups, 0);
+    expect(scaled.map(group => group.estimatePrice)).toEqual([1500, 2500]);
+    expect(selectedGroupsTotal(scaled)).toBe(0);
+    expect(groups.map(group => group.children[0].line_total)).toEqual([1500, 2500]);
+  });
 });

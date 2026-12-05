@@ -28,7 +28,7 @@ export function budgetEstimateIds(metadata: unknown, estimates: InvoiceEstimate[
 /** Keep estimates distinct even when they contain the same trade. */
 export function invoiceEstimateGroup<T extends InvoiceLineItemLike>(
   estimate: InvoiceEstimate, items: T[], selected: boolean,
-): InvoiceGroupLike {
+): InvoiceGroupLike & { estimatePrice: number } {
   const label = [estimate.estimate_number, estimate.display_name].filter(Boolean).join(' — ') || 'Estimate';
   const price = Math.max(0, Number(estimate.selling_price || 0));
   const cost = items.reduce((sum, item) => sum + Number(item.line_total || 0), 0);
@@ -46,7 +46,7 @@ export function invoiceEstimateGroup<T extends InvoiceLineItemLike>(
   } else if (cost === 0 && price > 0) {
     children = [{ description: label, qty: 1, unit: 'lot', unit_cost: price, line_total: price, selected: true }];
   }
-  return { key: `estimate:${estimate.id}`, kind: 'trade', label, selected, expanded: false, children };
+  return { key: `estimate:${estimate.id}`, kind: 'trade', label, selected, expanded: false, children, estimatePrice: price };
 }
 
 /** Unchecked estimates keep their own price and cannot dilute selected estimates. */

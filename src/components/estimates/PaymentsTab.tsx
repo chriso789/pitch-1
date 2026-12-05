@@ -37,6 +37,7 @@ import { generateCloseoutDocuments } from '@/lib/closeout/closeoutPdfGenerator';
 
 import {
   computeRemainingInvoiceBalance,
+  sumOutstandingInvoices,
   validateInvoiceAgainstRemaining,
 } from '@/lib/invoices/invoiceBalance';
 import { budgetEstimateIds, invoiceEstimateGroup, scaleSelectedInvoiceGroups } from '@/lib/invoices/estimateSelection';
@@ -62,6 +63,7 @@ interface InvoiceGroup {
   label: string;
   selected: boolean;
   expanded: boolean;
+  estimatePrice?: number;
   children: (InvoiceLineItem & { selected: boolean })[];
 }
 
@@ -1682,6 +1684,15 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
               )}
 
               {/* Grouped Line Items */}
+              {sumOutstandingInvoices(invoices) > 0 && (
+                <div className="rounded-md border bg-muted/30 p-3 text-sm space-y-1">
+                  <p>Existing unpaid invoices: <strong>{formatCurrency(sumOutstandingInvoices(invoices))}</strong></p>
+                  <p>Available for a new invoice: <strong>{formatCurrency(remainingInvoiceBalance)}</strong></p>
+                  {remainingInvoiceBalance === 0 && (
+                    <p className="text-muted-foreground">The remaining contract is already covered by existing invoices, including drafts. Edit or remove the existing draft instead of billing it twice.</p>
+                  )}
+                </div>
+              )}
               <div>
                 <div className="flex items-center justify-between">
                   <Label className="text-sm font-semibold">Estimates & Line Items</Label>
@@ -1710,7 +1721,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                         )}
                       >
                         {/* Group header row */}
-                        <div className="grid grid-cols-[28px_20px_1fr_110px_28px] gap-1 items-center px-2 py-2">
+                        <div className="grid grid-cols-[24px_24px_minmax(0,1fr)_28px] sm:grid-cols-[28px_20px_minmax(0,1fr)_120px_28px] gap-1 items-center px-2 py-2">
                           <Checkbox
                             checked={group.selected}
                             onCheckedChange={() => toggleGroupSelected(gIdx)}
@@ -1735,13 +1746,16 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                             onChange={(e) => updateGroupLabel(gIdx, e.target.value)}
                             className="h-8 text-xs font-medium"
                           />
-                          <p className="text-sm text-right font-semibold">
-                            {formatCurrency(total)}
-                          </p>
+                          <div className="col-start-3 row-start-2 sm:col-start-auto sm:row-start-auto text-right">
+                            {group.estimatePrice !== undefined && (
+                              <p className="text-xs text-muted-foreground">Estimate price <span className="font-semibold text-foreground whitespace-nowrap">{formatCurrency(group.estimatePrice)}</span></p>
+                            )}
+                            <p className="text-xs text-muted-foreground">This invoice <span className="text-sm font-semibold text-foreground whitespace-nowrap">{formatCurrency(total)}</span></p>
+                          </div>
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6"
+                            className="h-6 w-6 col-start-4 row-start-1 sm:col-start-auto sm:row-start-auto"
                             onClick={() => removeGroup(gIdx)}
                           >
                             <Trash2 className="h-3 w-3 text-muted-foreground" />

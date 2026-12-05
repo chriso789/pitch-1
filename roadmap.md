@@ -1,5 +1,12 @@
 # Roadmap
 
+## Invoice estimate prices (2026-12-05)
+- [x] Confirm live estimate prices of $1,500 and $2,500 and existing $4,000 draft; preserve saved records and duplicate-billing guard
+- [x] Separate saved estimate price from allocated invoice amount and show existing-invoice/available-balance explanation in both shared invoice entry points
+- [x] 34 regression checks pass, including zero available balance with an existing draft; preview build OK. Checked live SELECT policies without changing permissions
+- [x] Rule: saved estimate prices must remain visible even when payments/existing invoices reduce the new invoice amount. Read SavedEstimatesList (uses saved price), shared TotalsTab/ProfitCenterPanel invoice entries (fixed together), AR invoice deep-link (uses shared dialog), qbo-worker (uses saved selling price), invoice-create (persists submitted amounts), PDF generator/rebuild (uses saved invoice lines). Only the shared dialog conflated price with allocation; no DB function/background path applies this display scaling
+- [ ] Signed-in project verification — BLOCKED: external unmanaged Supabase authentication prevents a sandbox user session; no existing invoices or settings changed
+
 ## Invoice budget estimate selection (2026-12-05)
 - [x] Show all eligible enhanced project estimates in invoice creation, default to budget-selected estimates, and allow independent invoice selection without changing the budget
 - [x] 32 focused checks pass, including invoice-window selection → payment toggle → selected-only submission; fixed-price totals, distinct estimates, and remaining-balance scaling verified with fixtures

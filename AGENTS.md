@@ -1,6 +1,6 @@
 # Architecture Decisions
 
-- Invoice creation loads all company/project-scoped estimates and defaults selection from budget metadata; invoice checkboxes never rewrite budget selection, and unchecked estimates do not dilute remaining-balance scaling.
+- Invoice creation loads all company/project-scoped estimates and defaults selection from budget metadata; invoice checkboxes never rewrite budget selection, and unchecked estimates do not dilute remaining-balance scaling. Preserve each estimate's saved price separately from its allocated invoice amount so payments/existing invoices cannot make the estimate appear to cost zero.
 
 - Customer estimate pages keep investment and both signature lines with the final scope chunk; rendered-layout fit passes move legal text to following pages, then shrink the signing page, because clipped lines produce unusable anchors. PDF generation, sending, and signing stamps reject off-page anchors; signing appends a signature page instead of guessing positions over text.
 
