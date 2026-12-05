@@ -1747,10 +1747,9 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
                             className="h-8 text-xs font-medium"
                           />
                           <div className="col-start-3 row-start-2 sm:col-start-auto sm:row-start-auto text-right">
-                            {group.estimatePrice !== undefined && (
-                              <p className="text-xs text-muted-foreground">Estimate price <span className="font-semibold text-foreground whitespace-nowrap">{formatCurrency(group.estimatePrice)}</span></p>
-                            )}
-                            <p className="text-xs text-muted-foreground">This invoice <span className="text-sm font-semibold text-foreground whitespace-nowrap">{formatCurrency(total)}</span></p>
+                            <p className="text-sm font-semibold text-foreground whitespace-nowrap">
+                              {formatCurrency(group.estimatePrice ?? total)}
+                            </p>
                           </div>
                           <Button
                             variant="ghost"
