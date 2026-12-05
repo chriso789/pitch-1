@@ -1,5 +1,11 @@
 # Roadmap
 
+## Invoice PDF worker (2026-12-05)
+- [x] Diagnose preview runtime syntax error in transformed classic PDF worker; replace failing worker imports in invoice/photo previews, scanner import, and oversized-plan rasterization with unchanged version-matched worker
+- [x] Actual two-page PDF renders in repaired invoice viewer at 1348px and 390px with no browser errors; screenshots reviewed; three invoice/blueprint regressions pass; preview build OK
+- [x] Rule audit: PDF previews/imports must execute an unchanged compatible classic worker. Read invoice/photo canvas viewers, shared PDF renderer (also used by blueprint viewer), scanner import, commercial rasterization and vendor diagram viewers. Fixed dependency-import paths and set shared renderer to same-origin first; vendor viewers already use untransformed version-matched CDN scripts. No database/background function uses this browser worker; saved PDFs and permissions unchanged
+- [ ] Signed-in invoice file acceptance — BLOCKED: external unmanaged Supabase authentication prevents a sandbox user session
+
 ## Invoice estimate prices (2026-12-05)
 - [x] Confirm live estimate prices of $1,500 and $2,500 and existing $4,000 draft; preserve saved records and duplicate-billing guard
 - [x] Separate saved estimate price from allocated invoice amount and show existing-invoice/available-balance explanation in both shared invoice entry points

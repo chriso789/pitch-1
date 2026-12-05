@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-// @ts-ignore - vite worker import
-import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.js?url';
+import { pdfWorkerUrl } from '@/lib/pdfWorker';
 import { Loader2 } from 'lucide-react';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = PdfWorker;
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 /** Renders every page of a PDF to canvases, so no browser PDF plugin (often blocked) is needed. */
 export function PdfCanvasViewer({ url }: { url: string }) {
@@ -35,7 +34,9 @@ export function PdfCanvasViewer({ url }: { url: string }) {
           canvas.style.height = `${vp.height / dpr}px`;
           canvas.className = 'mx-auto mb-4 bg-background shadow';
           host.appendChild(canvas);
-          await page.render({ canvasContext: canvas.getContext('2d')!, viewport: vp }).promise;
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('Could not initialize PDF canvas');
+          await page.render({ canvasContext: context, viewport: vp }).promise;
           if (i === 1 && !cancelled) setState('ok');
         }
       } catch {

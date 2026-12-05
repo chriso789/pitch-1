@@ -1,8 +1,10 @@
 // Use v3.x which doesn't have top-level await issues
 import * as pdfjsLib from "pdfjs-dist";
+import { pdfWorkerUrl } from './pdfWorker';
 
 // Configure the worker - use multiple CDN fallbacks for reliability
 const workerUrls = [
+  pdfWorkerUrl,
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
   "https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js",
 ];

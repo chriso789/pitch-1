@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-// @ts-ignore - vite worker import
-import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.js?url';
+import { pdfWorkerUrl } from '@/lib/pdfWorker';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = PdfWorker;
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface PdfPreviewProps {
   /** Blob URL or absolute URL to the PDF. */
@@ -46,7 +45,8 @@ export const PdfPreview = ({ url }: PdfPreviewProps) => {
           canvas.width = viewport.width;
           canvas.height = viewport.height;
           canvas.className = 'shadow-md rounded bg-white mx-auto mb-4 max-w-full h-auto';
-          const ctx = canvas.getContext('2d')!;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Could not initialize PDF canvas');
           container.appendChild(canvas);
           await page.render({ canvasContext: ctx, viewport }).promise;
           if (cancelled) return;

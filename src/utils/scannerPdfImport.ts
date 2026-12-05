@@ -1,6 +1,7 @@
 // Lazy-loaded PDF import/cleanup using pdfjs-dist with a BUNDLED worker
 // (no CDN dependency). If the worker fails to initialize, callers must fall
 // back to uploading the original PDF and surface a clear error to the user.
+import { pdfWorkerUrl } from '@/lib/pdfWorker';
 
 let pdfjsPromise: Promise<any> | null = null;
 let lastLoadError: string | null = null;
@@ -11,13 +12,8 @@ async function loadPdfJs() {
     pdfjsPromise = (async () => {
       const pdfjs: any = await import('pdfjs-dist');
       try {
-        // Vite-friendly bundled worker. The `?url` query yields a hashed asset
-        // URL emitted into the build output, so it works fully offline and
-        // never depends on a third-party CDN.
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore - Vite-specific import query
-        const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.js?url')).default;
-        pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+        // Served unchanged so preview dependency transforms cannot add exports.
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
         workerSource = 'bundled';
       } catch (err: any) {
         lastLoadError = err?.message || String(err);

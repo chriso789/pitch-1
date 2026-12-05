@@ -1,4 +1,5 @@
 import { PDFDocument } from "pdf-lib";
+import { pdfWorkerUrl } from '@/lib/pdfWorker';
 
 export interface PdfChunk {
   bytes: Uint8Array;
@@ -60,9 +61,7 @@ async function extract(src: PDFDocument, start: number, count: number): Promise<
 
 async function loadPdfJs() {
   const pdfjs: any = await import("pdfjs-dist");
-  // @ts-ignore - Vite-specific import query
-  const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.js?url")).default;
-  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   return pdfjs;
 }
 
