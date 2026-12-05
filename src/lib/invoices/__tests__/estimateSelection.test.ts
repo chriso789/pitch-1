@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { budgetEstimateIds, invoiceEstimateGroup, scaleSelectedInvoiceGroups } from '../estimateSelection';
+import { budgetEstimateIds, invoiceEstimateGroup, scaleSelectedInvoiceGroups, selectedInvoiceLines } from '../estimateSelection';
 import { selectedGroupsTotal } from '../invoiceBalance';
 
 const estimates = [
@@ -9,6 +9,22 @@ const estimates = [
 ];
 
 describe('invoice estimate selection', () => {
+  it('retains selected item details, estimate identity and a negative discount in the saved invoice', () => {
+    const group = invoiceEstimateGroup({ id: 'repair', estimate_number: 'OBR-00123', selling_price: 1500 }, [
+      { description: 'Remove Tile & Replace Lead Pipe', qty: 1, unit: 'ea', unit_cost: 100, line_total: 100 },
+    ], true);
+    const lines = selectedInvoiceLines([group, {
+      key: 'discount', kind: 'custom', label: 'Custom line', selected: true,
+      children: [{ selected: true, description: 'Discount', qty: 1, unit_cost: -100, line_total: -100 }],
+    }]);
+    expect(lines).toEqual([
+      { description: 'OBR-00123 — Remove Tile & Replace Lead Pipe', qty: 1, unit: 'ea', unit_cost: 1500, line_total: 1500 },
+      { description: 'Discount', qty: 1, unit: 'ea', unit_cost: -100, line_total: -100 },
+    ]);
+    expect(lines.reduce((sum, line) => sum + line.line_total, 0)).toBe(1400);
+    group.children[0].selected = false;
+    expect(selectedInvoiceLines([group])).toEqual([]);
+  });
   it('uses both budget-selected estimates instead of the newest draft', () => {
     expect(budgetEstimateIds({ combine_estimates: true, selected_estimate_ids: ['roof', 'siding'] }, estimates))
       .toEqual(['roof', 'siding']);

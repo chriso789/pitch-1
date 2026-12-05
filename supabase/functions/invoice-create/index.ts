@@ -19,6 +19,7 @@
 
 import "https://deno.land/std@0.224.0/dotenv/load.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
+import { validateInvoiceLines } from '../_shared/invoice-lines.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -132,20 +133,8 @@ Deno.serve(async (req: Request) => {
       return badRequest("project_id is required");
     }
     const lineItems = Array.isArray(body.line_items) ? body.line_items : [];
-    if (lineItems.length === 0) {
-      return badRequest("line_items must contain at least one entry");
-    }
-    for (const li of lineItems) {
-      if (
-        typeof li.description !== "string" ||
-        typeof li.qty !== "number" ||
-        typeof li.unit_cost !== "number" ||
-        typeof li.line_total !== "number"
-      ) {
-        return badRequest("line_items entries must have description, qty, unit_cost, line_total");
-      }
-      if (li.line_total < 0) return badRequest("line_total must be >= 0");
-    }
+    const lineError = validateInvoiceLines(lineItems);
+    if (lineError) return badRequest(lineError);
 
     const subtotal =
       Math.round(lineItems.reduce((s, li) => s + Number(li.line_total || 0), 0) * 100) / 100;

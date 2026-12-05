@@ -40,7 +40,7 @@ import {
   sumOutstandingInvoices,
   validateInvoiceAgainstRemaining,
 } from '@/lib/invoices/invoiceBalance';
-import { budgetEstimateIds, invoiceEstimateGroup, scaleSelectedInvoiceGroups } from '@/lib/invoices/estimateSelection';
+import { budgetEstimateIds, invoiceEstimateGroup, scaleSelectedInvoiceGroups, selectedInvoiceLines } from '@/lib/invoices/estimateSelection';
 
 interface PaymentsTabProps {
   pipelineEntryId: string;
@@ -596,7 +596,8 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
         return existing ? { ...group, selected: existing.selected, expanded: existing.expanded } : group;
       });
       invoiceDraftIdentity.current = identity;
-      return scaleSelectedInvoiceGroups(groups, remaining);
+      const customGroups = keepSelection ? previous.filter(group => group.kind === 'custom') : [];
+      return [...scaleSelectedInvoiceGroups(groups, remaining), ...customGroups];
     });
     // Re-opening the dialog should always reset the override gate.
     setOverrideRemaining(false);
@@ -607,7 +608,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
       if (loadingInvoiceEstimates || invoiceEstimatesError) throw new Error('Project estimates could not be loaded. Refresh and try again.');
       const selectedGroups = invoiceGroups
         .map((g) => ({ g, total: groupTotal(g) }))
-        .filter(({ g, total }) => g.selected && total > 0);
+        .filter(({ g, total }) => g.selected && total !== 0);
       if (selectedGroups.length === 0) throw new Error('Select at least one line item');
 
       const subtotal = Math.round(selectedGroups.reduce((s, { total }) => s + total, 0) * 100) / 100;
@@ -633,13 +634,7 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
 
-      const lineItemsPayload: InvoiceLineItem[] = selectedGroups.map(({ g, total }) => ({
-        description: g.label,
-        qty: 1,
-        unit: 'lot',
-        unit_cost: total,
-        line_total: total,
-      }));
+      const lineItemsPayload: InvoiceLineItem[] = selectedInvoiceLines(selectedGroups.map(({ g }) => g));
       if (feeAmount > 0) {
         lineItemsPayload.push({
           description: `Credit Card Processing Fee (${ccFeePercent}%) — pass-through, not applied to contract balance`,

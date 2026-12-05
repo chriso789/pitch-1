@@ -146,6 +146,19 @@ function buildInvoiceHtml(data: InvoicePdfData): string {
       </div>
     </div>` : ''}
 
+    ${data.lineItems.length > 0 ? `
+    <div style="padding:16px 32px 8px">
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr style="background:#f9fafb">
+          <th style="padding:10px 8px;text-align:left">Description</th>
+          <th style="padding:10px 8px;text-align:right">Quantity</th>
+          <th style="padding:10px 8px;text-align:right">Unit Price</th>
+          <th style="padding:10px 8px;text-align:right">Amount</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>` : ''}
+
     <!-- BALANCE SUMMARY -->
     <div style="padding:16px 32px 8px">
       <div style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden">

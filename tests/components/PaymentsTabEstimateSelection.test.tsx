@@ -83,4 +83,31 @@ describe('project invoice estimate selection', () => {
       body: expect.objectContaining({ line_items: [expect.objectContaining({ description: 'EST-002 — Siding', line_total: 2000 })] }),
     })));
   });
+  it('submits a custom discount and retains it when previous-payment choices change', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><MemoryRouter>
+      <PaymentsTab pipelineEntryId="project" sellingPrice={6000} />
+    </MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Invoice', exact: true }));
+    await screen.findByRole('button', { name: 'Create Invoice — $3,500.00' });
+    fireEvent.click(screen.getByRole('button', { name: /Add Line Item/ }));
+    // The expanded custom row has qty and unit-cost numeric inputs in its row.
+    const qty = screen.getAllByRole('spinbutton').find(input => (input as HTMLInputElement).value === '1');
+    const row = qty?.parentElement;
+    if (!row) throw new Error('Custom invoice row was not found');
+    const text = row.querySelector('input:not([type=number])');
+    const cost = row.querySelectorAll('input[type=number]')[1];
+    if (!text || !cost) throw new Error('Custom invoice inputs were not found');
+    fireEvent.change(text, { target: { value: 'Discount' } });
+    fireEvent.change(cost, { target: { value: '-100' } });
+    await screen.findByRole('button', { name: 'Create Invoice — $3,400.00' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Apply payment of $2,500.00' }));
+    await screen.findByRole('button', { name: 'Create Invoice — $5,900.00' });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Invoice — $5,900.00' }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('invoice-create', expect.objectContaining({
+      body: expect.objectContaining({ line_items: expect.arrayContaining([
+        expect.objectContaining({ description: 'Discount', line_total: -100, unit_cost: -100 }),
+      ]) }),
+    })));
+  });
 });

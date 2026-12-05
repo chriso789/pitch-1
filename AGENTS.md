@@ -1,5 +1,7 @@
 # Architecture Decisions
 
+- Standard invoice snapshots retain selected customer-priced child lines and signed adjustments via `selectedInvoiceLines`; PDF creation/edit/rebuild renders the saved snapshot, because group summaries and positive-only filtering hide discounts. Custom invoice adjustments survive payment-choice refreshes without changing project budget selection.
+
 - PDF.js classic workers are served unchanged from a version-matched public worker via `src/lib/pdfWorker.ts`; never dependency `?url` imports, because preview transforms can add ES exports that classic workers cannot parse.
 
 - Invoice creation loads all company/project-scoped estimates and defaults selection from budget metadata; invoice checkboxes never rewrite budget selection, and unchecked estimates do not dilute remaining-balance scaling. Preserve each estimate's saved price separately from its allocated invoice amount so payments/existing invoices cannot make the estimate appear to cost zero.

@@ -55,3 +55,18 @@ export function scaleSelectedInvoiceGroups<G extends InvoiceGroupLike>(groups: G
     .map(group => [group.key, group]));
   return groups.map(group => scaled.get(group.key) ?? group);
 }
+
+/** Invoice snapshots retain selected item details and signed adjustments, not just group totals. */
+export function selectedInvoiceLines(groups: InvoiceGroupLike[]) {
+  return groups.filter(group => group.selected).flatMap(group =>
+    group.children.filter(item => item.selected !== false).map(item => ({
+      description: group.kind === 'custom'
+        ? (item.description?.trim() || group.label)
+        : item.description === group.label ? group.label : `${group.label} — ${item.description || 'Item'}`,
+      qty: Number(item.qty ?? 1),
+      unit: item.unit || 'ea',
+      unit_cost: Number(item.unit_cost ?? 0),
+      line_total: Number(item.line_total ?? 0),
+    })),
+  );
+}

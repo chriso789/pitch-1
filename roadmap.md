@@ -1,5 +1,12 @@
 # Roadmap
 
+## Invoice item details and discount (2026-12-05)
+- [x] Diagnose unused PDF item rows, collapsed group payloads and discarded negative custom adjustments; retain selected details and discounts in future invoices without changing existing records
+- [x] Rule: selected invoice item descriptions and discounts must be saved, printed and reflected in the net amount. Read shared TotalsTab/ProfitCenterPanel entry points, PaymentsTab creation/edit/rebuild/list and payment refreshes, invoiceBalance scaling, invoice-create persistence/validation, InvoiceShareActions and shared invoice-share-handler delivery, PublicInvoiceView PDF, customer portal document download/balance/payment queries, qbo-invoice-create shim and qbo-worker, closeout generator, and all three project_invoices DB triggers. Creation and PDF paths violated the rule and are repaired; edits retain signed lines and reprint; delivery uses the saved PDF; portal/payments use saved balances. QuickBooks estimate-to-contract generation is a separate contract transaction, not a sync of custom PITCH invoice adjustments; paid-in-full closeout intentionally uses the homeowner work summary. Triggers do not rewrite line items. Existing records, permissions/settings and settled transactions unchanged.
+- [x] 36 focused frontend regressions and 6 Edge Function tests pass; invoice-create deployed. Browser generated a real 212KB PDF with two repair descriptions, a test -$100 discount and $3,900 due; screenshot inspected; preview build OK.
+- [ ] Signed-in create/save/view/share acceptance — blocked: external Supabase cannot mint a sandbox session; only fixture interaction, PDF generation and live auth rejection verified
+- [ ] Correct the existing draft's discount — waiting for the user to supply its amount
+
 ## Invoice PDF worker (2026-12-05)
 - [x] Diagnose preview runtime syntax error in transformed classic PDF worker; replace failing worker imports in invoice/photo previews, scanner import, and oversized-plan rasterization with unchanged version-matched worker
 - [x] Actual two-page PDF renders in repaired invoice viewer at 1348px and 390px with no browser errors; screenshots reviewed; three invoice/blueprint regressions pass; preview build OK
