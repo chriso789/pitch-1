@@ -1,8 +1,8 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react';
 import { useAuth } from './AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { getCachedUserProfile, clearCachedUserProfile, cacheWorkspaceIdentity, getCachedWorkspaceIdentity } from '@/components/layout/GlobalLoadingHandler';
-import { getTabTenantId } from '@/lib/tabTenant';
+import { getTabTenantId, getServerTabTenantId, subscribeTabTenant } from '@/lib/tabTenant';
 
 interface UserProfile {
   id: string;
@@ -100,9 +100,20 @@ export const UserProfileProvider = ({ children }: { children: React.ReactNode })
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+  const tabTenantId = useSyncExternalStore(subscribeTabTenant, getTabTenantId, getServerTabTenantId);
   const fetchedUserIdRef = useRef<string | null>(null);
   const isFetchingRef = useRef(false);
   const mountedRef = useRef(false);
+
+  // Follow the shared per-tab company immediately so profile-based queries do
+  // not keep reading the previous company while the header has already moved.
+  useEffect(() => {
+    if (!tabTenantId) return;
+    setProfile(current => {
+      if (!current || current.active_tenant_id === tabTenantId) return current;
+      return { ...current, active_tenant_id: tabTenantId };
+    });
+  }, [tabTenantId]);
 
   // Reset fetchedUserIdRef on mount to ensure fresh fetch after page reload
   useEffect(() => {

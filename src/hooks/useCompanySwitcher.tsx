@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { setSwitchingFlag, cacheUserProfile } from '@/components/layout/GlobalLoadingHandler';
 import { useUserProfile } from '@/contexts/UserProfileContext';
-import { getTabTenantId, setTabTenantId, seedTabTenantId, clearTabTenantId } from '@/lib/tabTenant';
+import { getTabTenantId, getServerTabTenantId, setTabTenantId, seedTabTenantId, clearTabTenantId, subscribeTabTenant } from '@/lib/tabTenant';
 
 interface AccessibleCompany {
   tenant_id: string;
@@ -20,7 +20,7 @@ interface AccessibleCompany {
 export const useCompanySwitcher = () => {
   // Per-tab active company: each browser tab keeps its own selection so working
   // in two companies side by side doesn't cross-contaminate sessions.
-  const [activeCompanyId, setActiveCompanyId] = useState<string | null>(() => getTabTenantId());
+  const activeCompanyId = useSyncExternalStore(subscribeTabTenant, getTabTenantId, getServerTabTenantId);
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { profile } = useUserProfile();
@@ -78,7 +78,7 @@ export const useCompanySwitcher = () => {
       const isOk = (id: string | null) => !!id && (accessible.has(id) || profile?.role === 'master');
       // A tab can remember a company from a previous sign-in; drop it if this user can't access it.
       const tabId = getTabTenantId();
-      if (tabId && !isOk(tabId)) { clearTabTenantId(); setActiveCompanyId(null); }
+      if (tabId && !isOk(tabId)) clearTabTenantId();
       const rpcId = activeTenantResult.data as string | null;
       let activeTenantId: string | null = isOk(tabId) ? tabId : isOk(rpcId) ? rpcId : null;
 
@@ -108,9 +108,16 @@ export const useCompanySwitcher = () => {
   const [isSwitching, setIsSwitching] = useState(false);
 
   const switchCompany = async (tenantId: string) => {
-    // Find company name for overlay
     const targetCompany = companies.find(c => c.tenant_id === tenantId);
-    
+    if (!targetCompany) {
+      toast({
+        title: "Company unavailable",
+        description: "Refresh the company list and try again.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     // Cache user profile before reload - only if fully loaded with valid role
     if (profile && profile.profileLoaded && profile.role && profile.id) {
       cacheUserProfile({
@@ -121,16 +128,14 @@ export const useCompanySwitcher = () => {
         role: profile.role,
         title: profile.title,
         tenant_id: profile.tenant_id,
-        active_tenant_id: tenantId, // Use the target tenant we're switching to
+        active_tenant_id: tenantId,
       });
     }
-    
-    // Scope the switch to this tab first so other open tabs keep their company.
-    setTabTenantId(tenantId);
 
-    // Show overlay immediately with user's name
+    // Show overlay immediately, but do not change the tab until the server
+    // confirms access. A failed switch must leave the prior company intact.
     setIsSwitching(true);
-    setSwitchingFlag(targetCompany?.tenant_name, profile ? `${profile.first_name} ${profile.last_name}` : undefined);
+    setSwitchingFlag(targetCompany.tenant_name, profile ? `${profile.first_name} ${profile.last_name}` : undefined);
 
     try {
       // @ts-ignore - RPC function not yet in generated types
@@ -141,20 +146,16 @@ export const useCompanySwitcher = () => {
       if (error) throw error;
 
       const result = data as { success: boolean; tenant_name?: string; error?: string };
+      if (!result.success) throw new Error(result.error || 'Failed to switch company');
 
-      if (result.success) {
-        setActiveCompanyId(tenantId);
-        queryClient.clear();
-        
-        // Use SPA-safe reload: clear cache and navigate
-        // Still use window.location.href here because company switch
-        // changes the entire tenant context including RLS policies
-        window.location.href = '/dashboard';
-      } else {
-        setIsSwitching(false);
-        localStorage.removeItem('company-switching');
-        throw new Error(result.error || 'Failed to switch company');
-      }
+      // This shared store updates the header, dashboard and effective tenant
+      // hooks together instead of leaving each component on its own company.
+      setTabTenantId(tenantId);
+      queryClient.clear();
+
+      // Company switching changes the entire tenant context, so reload into
+      // the dashboard after the shared selection has been updated.
+      window.location.href = '/dashboard';
     } catch (error: any) {
       setIsSwitching(false);
       localStorage.removeItem('company-switching');

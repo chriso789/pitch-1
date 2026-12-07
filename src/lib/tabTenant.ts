@@ -10,6 +10,7 @@
  */
 
 const TAB_TENANT_KEY = 'pitch_tab_tenant_id';
+const TAB_TENANT_EVENT = 'pitch-tab-tenant-changed';
 
 const isUuid = (v: string | null | undefined): v is string =>
   !!v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -24,11 +25,26 @@ export function getTabTenantId(): string | null {
   }
 }
 
+export function getServerTabTenantId(): null {
+  return null;
+}
+
+/** Keep every company-switcher instance in this tab on the same company. */
+export function subscribeTabTenant(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener(TAB_TENANT_EVENT, listener);
+  return () => window.removeEventListener(TAB_TENANT_EVENT, listener);
+}
+
 export function setTabTenantId(tenantId: string | null): void {
   if (typeof window === 'undefined') return;
+  const previousTenantId = getTabTenantId();
   try {
     if (isUuid(tenantId)) sessionStorage.setItem(TAB_TENANT_KEY, tenantId);
     else sessionStorage.removeItem(TAB_TENANT_KEY);
+    if (getTabTenantId() !== previousTenantId) {
+      window.dispatchEvent(new Event(TAB_TENANT_EVENT));
+    }
   } catch {
     /* ignore */
   }

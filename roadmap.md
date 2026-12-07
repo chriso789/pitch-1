@@ -1,5 +1,11 @@
 # Roadmap
 
+## Summit demo company switch (2026-12-07)
+- [x] Restore this account's Summit Ridge Roofing (DEMO) access and saved active company
+- [x] Share per-tab company selection across the header, dashboard, profile and data queries; failed switches keep the prior company
+- [x] Add focused regression checks, verify the saved access and preview build
+- [ ] Signed-in browser acceptance — BLOCKED: the external Supabase backend cannot mint a sandbox session
+
 ## Invoice item details and discount (2026-12-05)
 - [x] Diagnose unused PDF item rows, collapsed group payloads and discarded negative custom adjustments; retain selected details and discounts in future invoices without changing existing records
 - [x] Rule: selected invoice item descriptions and discounts must be saved, printed and reflected in the net amount. Read shared TotalsTab/ProfitCenterPanel entry points, PaymentsTab creation/edit/rebuild/list and payment refreshes, invoiceBalance scaling, invoice-create persistence/validation, InvoiceShareActions and shared invoice-share-handler delivery, PublicInvoiceView PDF, customer portal document download/balance/payment queries, qbo-invoice-create shim and qbo-worker, closeout generator, and all three project_invoices DB triggers. Creation and PDF paths violated the rule and are repaired; edits retain signed lines and reprint; delivery uses the saved PDF; portal/payments use saved balances. QuickBooks estimate-to-contract generation is a separate contract transaction, not a sync of custom PITCH invoice adjustments; paid-in-full closeout intentionally uses the homeowner work summary. Triggers do not rewrite line items. Existing records, permissions/settings and settled transactions unchanged.
