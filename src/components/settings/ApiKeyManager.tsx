@@ -11,7 +11,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useCompanySwitcher } from '@/hooks/useCompanySwitcher';
-import { Key, Plus, Copy, Trash2, RefreshCw, Eye, EyeOff, Clock, Shield, User, Send } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Key, Plus, Copy, Trash2, RefreshCw, Eye, EyeOff, Clock, Shield, Send } from 'lucide-react';
 import { format } from 'date-fns';
 import { ApiKeyTestDialog } from './ApiKeyTestDialog';
 import { ApiIntegrationGuide } from './ApiIntegrationGuide';
@@ -27,9 +28,14 @@ interface ApiKey {
   last_used_at: string | null;
   created_at: string;
   default_assignee_id: string | null;
+  lead_intake_source: IntakeSource | null;
+  lead_assignee_ids: string[];
 }
 
+type IntakeSource = 'website' | 'facebook' | 'google';
+
 interface TeamMember {
+  role: string | null;
   id: string;
   first_name: string | null;
   last_name: string | null;
@@ -38,13 +44,8 @@ interface TeamMember {
 
 // Generate a secure random API key
 function generateApiKey(): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  const prefix = 'pk_live_';
-  let key = '';
-  for (let i = 0; i < 32; i++) {
-    key += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return prefix + key;
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return 'pk_live_' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 // Hash API key (same as server-side)
@@ -60,12 +61,12 @@ export function ApiKeyManager() {
   const { toast } = useToast();
   const { activeCompanyId } = useCompanySwitcher();
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const [ownerCompanyId, setOwnerCompanyId] = useState<string | null>(null);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState('');
   const [newKeyDescription, setNewKeyDescription] = useState('');
-  const [newKeyAssignee, setNewKeyAssignee] = useState<string>('');
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -81,14 +82,17 @@ export function ApiKeyManager() {
 
   const loadTeamMembers = async () => {
     try {
+      const { data: { user } } = await supabase.auth.getUser();
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, first_name, last_name, email')
+        .select('id, first_name, last_name, email, role')
+        .eq('is_active', true)
         .eq('tenant_id', activeCompanyId)
         .order('first_name');
 
       if (error) throw error;
       setTeamMembers(data || []);
+      setOwnerCompanyId(data?.some(member => member.id === user?.id && member.role === 'owner') ? activeCompanyId : null);
     } catch (error) {
       console.error('Error loading team members:', error);
     }
@@ -99,13 +103,13 @@ export function ApiKeyManager() {
     try {
       const { data, error } = await supabase
         .from('company_api_keys')
-        .select('id, key_prefix, name, description, permissions, is_active, rate_limit_per_hour, usage_count, last_used_at, created_at, default_assignee_id')
+        .select('*')
         .eq('tenant_id', activeCompanyId)
         .is('revoked_at', null)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setApiKeys(data || []);
+      setApiKeys((data || []) as ApiKey[]);
     } catch (error) {
       console.error('Error loading API keys:', error);
       toast({
@@ -145,8 +149,7 @@ export function ApiKeyManager() {
           name: newKeyName.trim(),
           description: newKeyDescription.trim() || null,
           permissions: ['lead_submission'],
-          created_by: user?.user?.id,
-          default_assignee_id: (newKeyAssignee && newKeyAssignee !== 'none') ? newKeyAssignee : null
+          created_by: user?.user?.id
         });
 
       if (error) throw error;
@@ -171,12 +174,28 @@ export function ApiKeyManager() {
     }
   };
 
+  const saveLeadRouting = async (keyId: string, source: IntakeSource, assignees: string[]) => {
+    const routing = { lead_intake_source: source, lead_assignee_ids: assignees };
+    const { data, error } = await supabase.from('company_api_keys')
+      .update({ ...routing, default_assignee_id: null })
+      .eq('id', keyId).eq('tenant_id', activeCompanyId).is('revoked_at', null)
+      .select('id').maybeSingle();
+    if (error || !data) {
+      toast({ title: 'Could not save routing', description: error?.message, variant: 'destructive' });
+      return false;
+    }
+    toast({ title: 'Lead routing saved' });
+    void loadApiKeys();
+    return true;
+  };
+
   const updateDefaultAssignee = async (keyId: string, assigneeId: string | null) => {
     try {
       const { error } = await supabase
         .from('company_api_keys')
         .update({ default_assignee_id: assigneeId })
-        .eq('id', keyId);
+        .eq('id', keyId)
+        .eq('tenant_id', activeCompanyId);
 
       if (error) throw error;
 
@@ -248,7 +267,6 @@ export function ApiKeyManager() {
     setCreateDialogOpen(false);
     setNewKeyName('');
     setNewKeyDescription('');
-    setNewKeyAssignee('');
     setGeneratedKey(null);
     setShowKey(false);
   };
@@ -301,25 +319,7 @@ export function ApiKeyManager() {
                       placeholder="e.g., Used for main website lead capture"
                     />
                   </div>
-                  <div>
-                    <Label htmlFor="keyAssignee">Default Lead Assignee</Label>
-                    <Select value={newKeyAssignee} onValueChange={setNewKeyAssignee}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select team member to auto-assign leads" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">No auto-assignment</SelectItem>
-                        {teamMembers.map((member) => (
-                          <SelectItem key={member.id} value={member.id}>
-                            {member.first_name} {member.last_name} {member.email && `(${member.email})`}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      All leads from this API key will be automatically assigned to this person.
-                    </p>
-                  </div>
+                  
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -449,27 +449,30 @@ export function ApiKeyManager() {
                       </code>
                     </TableCell>
                     <TableCell>
-                      <Select
-                        value={key.default_assignee_id || 'none'}
-                        onValueChange={(value) => updateDefaultAssignee(key.id, value === 'none' ? null : value)}
-                      >
-                        <SelectTrigger className="w-[180px] h-8 text-xs">
-                          <SelectValue>
-                            <div className="flex items-center gap-1">
-                              <User className="h-3 w-3" />
-                              <span className="truncate">{getAssigneeName(key.default_assignee_id)}</span>
-                            </div>
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">Unassigned</SelectItem>
-                          {teamMembers.map((member) => (
-                            <SelectItem key={member.id} value={member.id}>
-                              {member.first_name} {member.last_name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      {ownerCompanyId !== null && ownerCompanyId === activeCompanyId && key.is_active ? (
+                        <LeadRoutingDropdown
+                          key={JSON.stringify([key.id, key.lead_intake_source, key.lead_assignee_ids])}
+                          connection={key}
+                          reps={teamMembers.filter(member => member.role === 'project_manager')}
+                          onSave={(source, assignees) => saveLeadRouting(key.id, source, assignees)}
+                        />
+                      ) : (
+                        <span>{key.lead_intake_source ? `${key.lead_assignee_ids?.length ?? 0} reps` : getAssigneeName(key.default_assignee_id)}</span>
+                      )}
+                      {!key.lead_intake_source && key.is_active && (
+                        <Select value={key.default_assignee_id || 'none'}
+                          onValueChange={value => updateDefaultAssignee(key.id, value === 'none' ? null : value)}>
+                          <SelectTrigger className="mt-1 h-8 w-40 text-xs" aria-label="Legacy default assignee">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">Unassigned</SelectItem>
+                            {teamMembers.map(member => (
+                              <SelectItem key={member.id} value={member.id}>{getAssigneeName(member.id)}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant={key.is_active ? 'default' : 'secondary'}>
@@ -553,5 +556,62 @@ export function ApiKeyManager() {
         />
       </CardContent>
     </Card>
+  );
+}
+
+function LeadRoutingDropdown({ connection, reps, onSave }: {
+  connection: ApiKey;
+  reps: TeamMember[];
+  onSave: (source: IntakeSource, assignees: string[]) => Promise<boolean>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [source, setSource] = useState<IntakeSource>(connection.lead_intake_source ?? 'website');
+  const [selected, setSelected] = useState<string[]>(connection.lead_assignee_ids ??
+    (connection.default_assignee_id && reps.some(rep => rep.id === connection.default_assignee_id)
+      ? [connection.default_assignee_id] : []));
+  const [saving, setSaving] = useState(false);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm">
+          {connection.lead_intake_source
+            ? `${connection.lead_intake_source} · ${connection.lead_assignee_ids.length} reps`
+            : 'Configure routing'}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 max-w-[calc(100vw-2rem)] space-y-3">
+        <Label>Lead source</Label>
+        <Select value={source} onValueChange={value => setSource(value as IntakeSource)}>
+          <SelectTrigger aria-label="Lead source"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="website">Website</SelectItem>
+            <SelectItem value="facebook">Facebook Lead Ads</SelectItem>
+            <SelectItem value="google">Google Ads lead forms</SelectItem>
+          </SelectContent>
+        </Select>
+        <fieldset className="max-h-44 space-y-2 overflow-y-auto">
+          <legend className="mb-1 text-sm font-medium">Eligible sales reps</legend>
+          {reps.length === 0 && <p className="text-sm text-muted-foreground">No active sales reps.</p>}
+          {reps.map(rep => (
+            <label key={rep.id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={selected.includes(rep.id)}
+                onChange={event => setSelected(previous => event.target.checked
+                  ? [...previous, rep.id] : previous.filter(id => id !== rep.id))} />
+              {[rep.first_name, rep.last_name].filter(Boolean).join(' ') || rep.email || 'Sales rep'}
+            </label>
+          ))}
+        </fieldset>
+        <p className="text-xs text-muted-foreground">Each lead goes to one rep in rotation. An empty pool leaves leads unassigned. The sender must provide an event ID.</p>
+        <Button size="sm" disabled={saving} onClick={async () => {
+          setSaving(true);
+          try {
+            if (await onSave(source, selected.filter(id => reps.some(rep => rep.id === id)))) setOpen(false);
+          } finally {
+            setSaving(false);
+          }
+        }}>Save routing</Button>
+      </PopoverContent>
+    </Popover>
   );
 }

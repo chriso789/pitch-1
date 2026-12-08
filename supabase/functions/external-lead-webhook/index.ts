@@ -32,6 +32,7 @@ interface ExternalLeadRequest {
   lead: LeadPayload;
   location_code?: string;
   expected_tenant_id?: string;
+  external_event_id?: string;
 }
 
 // Hash API key for comparison
@@ -46,13 +47,6 @@ async function hashApiKey(key: string): Promise<string> {
 // Normalize phone number
 function normalizePhone(phone: string): string {
   return phone.replace(/\D/g, '').slice(-10);
-}
-
-// Generate unique lead number
-function generateLeadNumber(): string {
-  const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-  return `EXT-${timestamp}-${random}`;
 }
 
 // Parse appointment date and time into a Date object
@@ -95,6 +89,8 @@ Deno.serve(async (req: Request) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') return new Response(null, { status: 405, headers: corsHeaders });
+
   // Handle comma-separated IPs from Cloudflare - take only the first one
   const rawClientIp = req.headers.get('x-forwarded-for') || req.headers.get('cf-connecting-ip') || 'unknown';
   const clientIp = rawClientIp.split(',')[0].trim();
@@ -107,19 +103,23 @@ Deno.serve(async (req: Request) => {
     );
 
     const body: ExternalLeadRequest = await req.json();
-    const { api_key, lead } = body;
+    const { lead } = body;
+    const api_key = req.headers.get('x-api-key') || body.api_key;
+    const externalId = typeof body.external_event_id === 'string' ? body.external_event_id.trim() : null;
 
     // Validate required fields - only first_name and phone are truly required
-    if (!api_key) {
+    if (typeof api_key !== 'string' || !api_key) {
       return new Response(
         JSON.stringify({ success: false, error: 'API key is required' }),
         { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    if (!lead?.first_name || !lead?.phone) {
+    if (typeof lead?.first_name !== 'string' || !lead.first_name.trim() ||
+        typeof lead.phone !== 'string' || normalizePhone(lead.phone).length !== 10 ||
+        (externalId !== null && (!externalId || externalId.length > 200))) {
       return new Response(
-        JSON.stringify({ success: false, error: 'first_name and phone are required' }),
+        JSON.stringify({ success: false, error: 'A first name and 10-digit phone are required. Event IDs must be 1–200 characters.' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -132,13 +132,13 @@ Deno.serve(async (req: Request) => {
 
     const { data: apiKeyRecord, error: keyError } = await supabase
       .from('company_api_keys')
-      .select('id, tenant_id, permissions, rate_limit_per_hour, allowed_ips, usage_count, default_assignee_id')
+      .select('id, tenant_id, permissions, rate_limit_per_hour, allowed_ips, usage_count, lead_intake_source')
       .eq('api_key_hash', keyHash)
       .eq('is_active', true)
       .is('revoked_at', null)
       .single();
 
-    if (keyError || !apiKeyRecord) {
+    if (keyError || !apiKeyRecord || !apiKeyRecord.permissions?.includes('lead_submission')) {
       console.error('[external-lead-webhook] Invalid API key:', keyPrefix);
       return new Response(
         JSON.stringify({ success: false, error: 'Invalid or expired API key' }),
@@ -174,7 +174,11 @@ Deno.serve(async (req: Request) => {
     }
 
     const tenantId = apiKeyRecord.tenant_id;
-    const defaultAssigneeId = apiKeyRecord.default_assignee_id;
+    const source = apiKeyRecord.lead_intake_source ?? lead.lead_source ?? 'website_form';
+    if (apiKeyRecord.lead_intake_source && !externalId) {
+      return new Response(JSON.stringify({ success: false, error: 'external_event_id is required for this connection' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     // Tenant guardrail: if caller passed expected_tenant_id, reject mismatch
     if (body.expected_tenant_id && body.expected_tenant_id !== tenantId) {
@@ -207,6 +211,7 @@ Deno.serve(async (req: Request) => {
         .from('locations')
         .select('id, location_code')
         .eq('tenant_id', tenantId)
+        .eq('is_active', true)
         .in('location_code', codeCandidates)
         .limit(1)
         .maybeSingle();
@@ -218,9 +223,14 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    console.log('[external-lead-webhook] Processing lead for tenant:', tenantId, 'location:', locationId);
-    if (defaultAssigneeId) {
-      console.log('[external-lead-webhook] Will assign to:', defaultAssigneeId);
+    if (locationId) {
+      const { data: location } = await supabase.from('locations').select('id')
+        .eq('id', locationId).eq('tenant_id', tenantId).eq('is_active', true).maybeSingle();
+      if (!location) return new Response(JSON.stringify({ success: false, error: 'Invalid company location' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    } else if (locationCode) {
+      return new Response(JSON.stringify({ success: false, error: 'Unknown company location code' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // Retry-tolerant contact lookup helper
@@ -274,15 +284,6 @@ Deno.serve(async (req: Request) => {
       isDuplicate = true;
       console.log('[external-lead-webhook] Found existing contact:', contactId);
 
-      // Update assignment if not already assigned and we have a default assignee
-      if (!existingContact.assigned_to && defaultAssigneeId) {
-        await supabase
-          .from('contacts')
-          .update({ assigned_to: defaultAssigneeId })
-          .eq('id', contactId);
-        console.log('[external-lead-webhook] Updated contact assignment to:', defaultAssigneeId);
-      }
-
       // Backfill location_id on the existing contact if we resolved one and it's empty
       if (locationId) {
         await supabase
@@ -299,7 +300,7 @@ Deno.serve(async (req: Request) => {
         first_name: lead.first_name,
         last_name: lead.last_name || '',
         phone: lead.phone,
-        lead_source: lead.lead_source || 'website_form',
+        lead_source: source,
         lead_status: 'new',
       };
 
@@ -312,13 +313,6 @@ Deno.serve(async (req: Request) => {
       if (lead.message) contactData.notes = lead.message;
       if (lead.custom_fields) contactData.metadata = lead.custom_fields;
       if (locationId) contactData.location_id = locationId;
-
-      // Auto-assign to default assignee if configured
-      if (defaultAssigneeId) {
-        contactData.assigned_to = defaultAssigneeId;
-      }
-
-      console.log('[external-lead-webhook] Creating contact with data:', JSON.stringify(contactData));
 
       // CLJ retry loop: contacts.trigger assigns a tenant-scoped contact_number
       // that can race under concurrency. If we hit uniq_contacts_tenant_clj,
@@ -365,18 +359,12 @@ Deno.serve(async (req: Request) => {
 
       if (!contactId) {
         console.error('[external-lead-webhook] Error creating contact after retries:', contactError);
-        throw new Error(`Failed to create contact: ${contactError?.message || 'unknown error'}`);
+        throw new Error('Failed to create contact');
       }
 
       // If we resolved an existing contact after a CLJ collision, apply the same
       // backfill updates we would have applied in the "existing contact" branch.
       if (isDuplicate && existingContact) {
-        if (!existingContact.assigned_to && defaultAssigneeId) {
-          await supabase
-            .from('contacts')
-            .update({ assigned_to: defaultAssigneeId })
-            .eq('id', contactId);
-        }
         if (locationId) {
           await supabase
             .from('contacts')
@@ -388,48 +376,33 @@ Deno.serve(async (req: Request) => {
     }
 
 
-    // Create pipeline entry (lead) for the contact
-    const leadNumber = generateLeadNumber();
-    
-    const pipelineData: Record<string, unknown> = {
-      tenant_id: tenantId,
-      contact_id: contactId,
-      lead_number: leadNumber,
-      status: 'lead',
-      stage: 'new',
-      source: lead.lead_source || 'website_form',
-      metadata: {
-        source_url: lead.source_url,
-        external_submission: true,
-        submitted_at: new Date().toISOString(),
-        service_type: lead.service_type
-      }
-    };
-    
-    // Add notes if provided
-    if (lead.message) {
-      pipelineData.notes = lead.message;
+    const { data: routed, error: pipelineError } = await supabase.rpc('create_routed_external_lead', {
+      p_key_id: apiKeyRecord.id,
+      p_contact_id: contactId,
+      p_location_id: locationId,
+      p_name: [lead.first_name, lead.last_name].filter(Boolean).join(' '),
+      p_notes: lead.message ?? null,
+      p_source: source,
+      p_external_id: externalId,
+      p_metadata: { source_url: lead.source_url, external_submission: true, service_type: lead.service_type }
+    });
+    if (pipelineError || !routed?.id) {
+      console.error('[external-lead-webhook] Pipeline creation failed:', pipelineError?.code);
+      throw new Error('Failed to create lead');
     }
-    
-    // Auto-assign pipeline entry to default assignee
-    if (defaultAssigneeId) {
-      pipelineData.assigned_to = defaultAssigneeId;
-    }
-    if (locationId) {
-      pipelineData.location_id = locationId;
-    }
-    
-    const { data: pipelineEntry, error: pipelineError } = await supabase
-      .from('pipeline_entries')
-      .insert(pipelineData)
-      .select('id')
-      .single();
 
-    if (pipelineError) {
-      console.error('[external-lead-webhook] Error creating pipeline entry:', pipelineError);
-    } else {
-      pipelineEntryId = pipelineEntry.id;
-      console.log('[external-lead-webhook] Created pipeline entry:', pipelineEntryId);
+    pipelineEntryId = routed.id;
+    const defaultAssigneeId = routed.assigned_to;
+    if (routed.duplicate) {
+      return new Response(JSON.stringify({ success: true, data: {
+        lead_id: pipelineEntryId, contact_id: routed.contact_id, lead_number: routed.lead_number,
+        assigned_to: defaultAssigneeId, is_duplicate: true
+      } }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    if (defaultAssigneeId) {
+      await supabase.from('contacts').update({ assigned_to: defaultAssigneeId })
+        .eq('id', contactId).eq('tenant_id', tenantId).is('assigned_to', null);
     }
 
     // Create appointment if requested - support both appointment_requested and appointment_date/time
@@ -480,7 +453,6 @@ Deno.serve(async (req: Request) => {
           appointmentData.assigned_to = defaultAssigneeId;
         }
 
-        console.log('[external-lead-webhook] Creating appointment:', JSON.stringify(appointmentData));
 
         const { data: appointment, error: apptError } = await supabase
           .from('appointments')
@@ -508,8 +480,8 @@ Deno.serve(async (req: Request) => {
         contact_id: contactId,
         pipeline_entry_id: pipelineEntryId,
         appointment_id: appointmentId,
-        raw_payload: body,
-        lead_source: lead.lead_source || 'website_form',
+        raw_payload: { lead, external_event_id: externalId },
+        lead_source: source,
         source_url: lead.source_url,
         ip_address: clientIp,
         user_agent: userAgent,
@@ -554,12 +526,12 @@ Deno.serve(async (req: Request) => {
         tenant_id: tenantId,
         user_id: userId,
         type: 'new_lead',
-        title: 'New Website Lead',
-        message: `${lead.first_name} ${lead.last_name || ''} submitted a lead via your website form.`,
+        title: 'New External Lead',
+        message: `${lead.first_name} ${lead.last_name || ''} submitted a lead via ${source}.`,
         metadata: {
           contact_id: contactId,
           pipeline_entry_id: pipelineEntryId,
-          lead_source: lead.lead_source || 'website_form'
+          lead_source: source
         }
       }));
 
@@ -576,7 +548,7 @@ Deno.serve(async (req: Request) => {
           contact_id: contactId,
           appointment_id: appointmentId,
           is_duplicate: isDuplicate,
-          lead_number: leadNumber,
+          lead_number: routed.lead_number,
           assigned_to: defaultAssigneeId || null
         }
       }),
