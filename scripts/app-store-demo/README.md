@@ -4,6 +4,8 @@ This script adds two synthetic photos to each existing project in **Summit Ridge
 
 Photos are linked to the project and its lead for the gallery and to the corresponding mobile jobs. The script verifies gallery coverage before committing. A project without a supported roof type is named in the error so its roof system can be assigned before retrying.
 
+The import also replaces the seeded lead, project and job titles with the fictional contacts' first and last names. It spreads the seeded records across the sales pipeline and rotates active production projects through document submission, permit processing, materials and labor, installation, quality control, and final inspection. The run reports the resulting counts by status. Titles and status changes use the original Summit demo contact markers.
+
 ## Apply to Summit Ridge
 
 Use the Pitch database serving the existing Summit Ridge demo account. Host the twelve JPGs in `photos/` at an HTTPS URL that each app device can reach. An immutable GitHub raw URL from the published commit is sufficient for the synthetic photos.
