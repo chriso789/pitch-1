@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { Constants } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Button } from "@/components/ui/button";
@@ -227,10 +228,13 @@ function ScopedJobs({ tenantId, currentLocationId }: { tenantId: string; current
 
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {
+      case 'ready_for_approval':
       case 'pending':
         return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+      case 'production':
       case 'in_progress':
         return 'bg-blue-100 text-blue-800 border-blue-300';
+      case 'closed':
       case 'completed':
         return 'bg-green-100 text-green-800 border-green-300';
       case 'cancelled':
@@ -390,10 +394,9 @@ function ScopedJobs({ tenantId, currentLocationId }: { tenantId: string; current
                 className="px-3 py-2 border border-input bg-background rounded-md text-sm"
               >
                 <option value="all">All Statuses</option>
-                <option value="pending">Pending</option>
-                <option value="in_progress">In Progress</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
+                {[...new Set([...Constants.public.Enums.job_status, ...jobs.map(job => job.status)])].map(status => (
+                  <option key={status} value={status}>{formatStatus(status)}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -410,22 +413,22 @@ function ScopedJobs({ tenantId, currentLocationId }: { tenantId: string; current
           iconClass="text-primary"
         />
         <StatCard
-          label="Pending"
-          value={jobs.filter(job => job.status === 'pending').length}
+          label="Awaiting Approval"
+          value={jobs.filter(job => job.status === 'ready_for_approval' || job.status === 'pending').length}
           icon={Calendar}
           iconBgClass="bg-warning/10"
           iconClass="text-warning"
         />
         <StatCard
           label="In Progress"
-          value={jobs.filter(job => job.status === 'in_progress').length}
+          value={jobs.filter(job => job.status === 'production' || job.status === 'in_progress').length}
           icon={MapPin}
           iconBgClass="bg-secondary/10"
           iconClass="text-secondary"
         />
         <StatCard
-          label="Completed"
-          value={jobs.filter(job => job.status === 'completed').length}
+          label="Closed"
+          value={jobs.filter(job => job.status === 'closed' || job.status === 'completed').length}
           icon={DollarSign}
           iconBgClass="bg-success/10"
           iconClass="text-success"
