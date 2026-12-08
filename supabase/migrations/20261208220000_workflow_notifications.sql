@@ -114,7 +114,7 @@ begin
       and ((r.recipient='owners' and p.role='owner') or (r.recipient='assigned' and p.id=any(p_assigned)) or r.recipient=p.id::text)
   loop
     should_deliver := coalesce((select enabled from public.workflow_notification_preferences
-      where tenant_id=p_tenant and user_id=target.user_id and event=p_event and channel=target.channel),true);
+      where tenant_id=p_tenant and user_id=target.user_id and event=p_event and channel=target.channel),target.channel in ('in_app','email'));
     insert into public.workflow_notification_deliveries (tenant_id,audience,event,channel,user_id,subject_id,state,reason)
     values(p_tenant,'staff',p_event,target.channel,target.user_id,p_subject,
       case when not should_deliver then 'skipped' when target.channel='in_app' then 'delivered' else 'pending' end,
