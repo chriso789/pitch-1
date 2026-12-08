@@ -102,6 +102,10 @@ const MobileSettings = () => {
           </CardContent>
         </Card>
 
+        <button type="button" className="w-full rounded-lg border p-4 text-left font-medium"
+          onClick={() => navigate('/settings/notifications')}>
+          Staff workflow notifications
+        </button>
         {/* Alert preferences */}
         <Card>
           <CardContent className="p-4 space-y-3">
