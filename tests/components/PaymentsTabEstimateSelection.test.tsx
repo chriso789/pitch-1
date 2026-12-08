@@ -3,6 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaymentsTab } from '@/components/estimates/PaymentsTab';
+import { toast } from 'sonner';
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 
 const { invoke, metadata, fixture } = vi.hoisted(() => ({
   fixture: { invoices: [] as Array<{ id: string; created_at: string; invoice_number: string; amount: number; balance: number; status: string }> },
@@ -43,7 +46,21 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 } }));
 
 describe('project invoice estimate selection', () => {
-  beforeEach(() => { fixture.invoices = []; invoke.mockClear(); });
+  beforeEach(() => { fixture.invoices = []; invoke.mockClear(); vi.mocked(toast.error).mockClear(); });
+  it('shows the rejected request body and keeps the invoice draft open', async () => {
+    invoke.mockResolvedValueOnce({ data: null, error: {
+      message: 'Edge Function returned a non-2xx status code',
+      context: new Response(JSON.stringify({ error: 'Line item amounts must be finite and quantity must be greater than zero' }), { status: 400 }),
+    } } as never);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><MemoryRouter>
+      <PaymentsTab pipelineEntryId="project" sellingPrice={6000} />
+    </MemoryRouter></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Invoice', exact: true }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Invoice — $3,500.00' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Line item amounts must be finite and quantity must be greater than zero'));
+    expect(screen.getByRole('button', { name: 'Create Invoice — $3,500.00' })).toBeInTheDocument();
+  });
   it('keeps source prices distinct from zero billable amounts when an existing draft covers the contract', async () => {
     fixture.invoices = [{ id: 'invoice', created_at: '2026-12-05T07:00:00Z', invoice_number: 'INV-001', amount: 6000, balance: 6000, status: 'draft' }];
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -83,7 +100,7 @@ describe('project invoice estimate selection', () => {
       body: expect.objectContaining({ line_items: [expect.objectContaining({ description: 'EST-002 — Siding', line_total: 2000 })] }),
     })));
   });
-  it('submits a custom discount and retains it when previous-payment choices change', async () => {
+  it('submits a negative-quantity discount and retains it when previous-payment choices change', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={queryClient}><MemoryRouter>
       <PaymentsTab pipelineEntryId="project" sellingPrice={6000} />
@@ -97,16 +114,17 @@ describe('project invoice estimate selection', () => {
     if (!row) throw new Error('Custom invoice row was not found');
     const text = row.querySelector('input:not([type=number])');
     const cost = row.querySelectorAll('input[type=number]')[1];
-    if (!text || !cost) throw new Error('Custom invoice inputs were not found');
+    if (!text || !cost || !qty) throw new Error('Custom invoice inputs were not found');
     fireEvent.change(text, { target: { value: 'Discount' } });
-    fireEvent.change(cost, { target: { value: '-100' } });
+    fireEvent.change(qty, { target: { value: '-1' } });
+    fireEvent.change(cost, { target: { value: '100' } });
     await screen.findByRole('button', { name: 'Create Invoice — $3,400.00' });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Apply payment of $2,500.00' }));
     await screen.findByRole('button', { name: 'Create Invoice — $5,900.00' });
     fireEvent.click(screen.getByRole('button', { name: 'Create Invoice — $5,900.00' }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('invoice-create', expect.objectContaining({
       body: expect.objectContaining({ line_items: expect.arrayContaining([
-        expect.objectContaining({ description: 'Discount', line_total: -100, unit_cost: -100 }),
+        expect.objectContaining({ description: 'Discount', qty: 1, line_total: -100, unit_cost: -100 }),
       ]) }),
     })));
   });

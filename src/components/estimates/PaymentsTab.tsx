@@ -672,7 +672,16 @@ export const PaymentsTab: React.FC<PaymentsTabProps> = ({ pipelineEntryId, selli
         },
       });
       if (fnErr || !fnResult?.ok) {
-        const msg = (fnResult as any)?.error || fnErr?.message || 'Failed to create invoice';
+        let msg = (fnResult as any)?.error || fnErr?.message || 'Failed to create invoice';
+        // Non-2xx bodies are held in the SDK error's Response, not fnResult.
+        // Keep the dialog and adjustments intact while showing the real cause.
+        if (fnErr?.context instanceof Response) {
+          try {
+            const detail = await fnErr.context.clone().json();
+            if (typeof detail?.error === 'string') msg = detail.error;
+            else if (typeof detail?.message === 'string') msg = detail.message;
+          } catch { /* retain the network/SDK message if no JSON body exists */ }
+        }
         console.error('Invoice creation error:', fnErr, fnResult);
         throw new Error(msg);
       }

@@ -63,9 +63,11 @@ export function selectedInvoiceLines(groups: InvoiceGroupLike[]) {
       description: group.kind === 'custom'
         ? (item.description?.trim() || group.label)
         : item.description === group.label ? group.label : `${group.label} — ${item.description || 'Item'}`,
-      qty: Number(item.qty ?? 1),
+      // A credit entered as negative quantity must use a positive quantity
+      // and signed unit price in the invoice API; retain its exact total.
+      qty: Math.abs(Number(item.qty ?? 1)),
       unit: item.unit || 'ea',
-      unit_cost: Number(item.unit_cost ?? 0),
+      unit_cost: Number(item.unit_cost ?? 0) * (Number(item.qty ?? 1) < 0 ? -1 : 1),
       line_total: Number(item.line_total ?? 0),
     })),
   );

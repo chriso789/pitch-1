@@ -1,5 +1,11 @@
 # Roadmap
 
+## Invoice validation failure (2026-12-08)
+- [x] Verify the two invoice-create attempts returned HTTP 400 and no invoice was saved; normalize negative-quantity credits without changing amounts and expose the server's rejection reason
+- [x] 38 invoice regressions pass; preview build OK; request-body errors are exposed and negative-quantity credits preserve signed amounts in API payloads
+- [x] Rule audit: discounts must reduce a positive PITCH invoice total without being rejected solely for negative quantity, and creation errors must state the real cause. Read ProfitCenterPanel and TotalsTab shared creation entries, AR invoice query, PaymentsTab create/edit/rebuild, selectedInvoiceLines and invoiceBalance, invoice-create validator, PDF table, InvoiceShareActions and invoice-share-handler, PublicInvoiceView, customer-portal-access and all project_invoices triggers. Only creation payload formatting/error display violated this rule; edits/PDF/delivery/payment paths retain signed totals. Read qbo-invoice-create shim and qbo-worker contract lines: separate contract-selling-price transaction, not this adjusted PITCH invoice. Closeout remains its saved contract summary. No database, permission, settings, example or existing invoice records changed.
+- [ ] Signed-in $3,750 create/save/read-back — BLOCKED: external Supabase cannot mint a sandbox session; failed request bodies are unavailable in retained logs, so the exact rejected field cannot be proven
+
 ## Summit demo company switch (2026-12-07)
 - [x] Restore this account's Summit Ridge Roofing (DEMO) access and saved active company
 - [x] Share per-tab company selection across the header, dashboard, profile and data queries; failed switches keep the prior company

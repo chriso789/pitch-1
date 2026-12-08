@@ -1,6 +1,7 @@
 # Architecture Decisions
 
 - Standard invoice snapshots retain selected customer-priced child lines and signed adjustments via `selectedInvoiceLines`; PDF creation/edit/rebuild renders the saved snapshot, because group summaries and positive-only filtering hide discounts. Custom invoice adjustments survive payment-choice refreshes without changing project budget selection.
+- Invoice API payloads normalize negative quantities into positive quantities with signed unit prices while preserving totals; invoice creation reads rejected response bodies so validation failures are actionable without losing the draft.
 
 - PDF.js classic workers are served unchanged from a version-matched public worker via `src/lib/pdfWorker.ts`; never dependency `?url` imports, because preview transforms can add ES exports that classic workers cannot parse.
 

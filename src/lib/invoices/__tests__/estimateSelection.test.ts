@@ -9,6 +9,15 @@ const estimates = [
 ];
 
 describe('invoice estimate selection', () => {
+  it('normalizes a negative-quantity $250 credit without changing the $3,750 invoice', () => {
+    const lines = selectedInvoiceLines([
+      invoiceEstimateGroup({ id: 'repair', selling_price: 4000 }, [], true),
+      { key: 'credit', kind: 'custom', label: 'Discount', selected: true,
+        children: [{ description: 'Discount', qty: -1, unit_cost: 250, line_total: -250, selected: true }] },
+    ]);
+    expect(lines[1]).toEqual({ description: 'Discount', qty: 1, unit: 'ea', unit_cost: -250, line_total: -250 });
+    expect(lines.reduce((sum, line) => sum + line.line_total, 0)).toBe(3750);
+  });
   it('retains selected item details, estimate identity and a negative discount in the saved invoice', () => {
     const group = invoiceEstimateGroup({ id: 'repair', estimate_number: 'OBR-00123', selling_price: 1500 }, [
       { description: 'Remove Tile & Replace Lead Pipe', qty: 1, unit: 'ea', unit_cost: 100, line_total: 100 },
