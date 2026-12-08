@@ -389,7 +389,7 @@ const Estimates = () => {
       {/* Filters */}
       <Card className="shadow-soft border-0">
         <CardContent className="p-4">
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+          <div className="grid min-w-0 grid-cols-1 md:grid-cols-5 gap-4">
             <div>
               <label className="text-sm font-medium mb-2 block">Sales Rep</label>
               <Select value={filters.salesRep} onValueChange={(value) => setFilters(prev => ({ ...prev, salesRep: value }))}>
@@ -435,19 +435,23 @@ const Estimates = () => {
               </Select>
             </div>
             
-            <div>
-              <label className="text-sm font-medium mb-2 block">Date From</label>
+            <div className="min-w-0">
+              <label htmlFor="estimate-date-from" className="text-sm font-medium mb-2 block">Date From</label>
               <Input
+                id="estimate-date-from"
                 type="date"
+                className="min-w-0 max-w-full"
                 value={filters.dateFrom}
                 onChange={(e) => setFilters(prev => ({ ...prev, dateFrom: e.target.value }))}
               />
             </div>
             
-            <div>
-              <label className="text-sm font-medium mb-2 block">Date To</label>
+            <div className="min-w-0">
+              <label htmlFor="estimate-date-to" className="text-sm font-medium mb-2 block">Date To</label>
               <Input
+                id="estimate-date-to"
                 type="date"
+                className="min-w-0 max-w-full"
                 value={filters.dateTo}
                 onChange={(e) => setFilters(prev => ({ ...prev, dateTo: e.target.value }))}
               />

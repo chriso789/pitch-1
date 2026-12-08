@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ActionsSelector } from "@/components/ui/actions-selector";
 import { useLocation } from "@/contexts/LocationContext";
+import { useEffectiveTenantId } from "@/hooks/useEffectiveTenantId";
 import { 
   Search, 
   Plus, 
@@ -58,8 +59,14 @@ interface Job {
 }
 
 export const Jobs = () => {
-  const navigate = useNavigate();
+  const tenantId = useEffectiveTenantId();
   const { currentLocationId } = useLocation();
+  if (!tenantId) return null;
+  return <ScopedJobs key={JSON.stringify([tenantId, currentLocationId])} tenantId={tenantId} currentLocationId={currentLocationId} />;
+};
+
+function ScopedJobs({ tenantId, currentLocationId }: { tenantId: string; currentLocationId: string | null }) {
+  const navigate = useNavigate();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [filteredJobs, setFilteredJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,6 +116,8 @@ export const Jobs = () => {
             status
           )
         `)
+        .eq("tenant_id", tenantId)
+        .or("is_deleted.is.null,is_deleted.eq.false")
         .order("created_at", { ascending: false });
 
       // Apply role-based filtering for users and managers
@@ -127,6 +136,7 @@ export const Jobs = () => {
           const { data: contactsInLocations } = await supabase
             .from('contacts')
             .select('id')
+            .eq('tenant_id', tenantId)
             .or(`location_id.in.(${assignedLocationIds.join(',')}),location_id.is.null`);
 
           const contactIds = contactsInLocations?.map(contact => contact.id) || [];
@@ -145,6 +155,7 @@ export const Jobs = () => {
           const { data: contactsWithoutLocation } = await supabase
             .from('contacts')
             .select('id')
+            .eq('tenant_id', tenantId)
             .is('location_id', null);
 
           const contactIds = contactsWithoutLocation?.map(contact => contact.id) || [];
@@ -167,6 +178,7 @@ export const Jobs = () => {
         const { data: contactsInLocation } = await supabase
           .from('contacts')
           .select('id')
+          .eq('tenant_id', tenantId)
           .eq('location_id', currentLocationId);
 
         const contactIds = contactsInLocation?.map(c => c.id) || [];
@@ -199,7 +211,7 @@ export const Jobs = () => {
     if (searchTerm) {
       filtered = filtered.filter(job =>
         job.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        job.job_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (job.job_number || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         `${job.contacts?.first_name} ${job.contacts?.last_name}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
         job.contacts?.address_street?.toLowerCase().includes(searchTerm.toLowerCase())
       );
@@ -262,7 +274,8 @@ export const Jobs = () => {
       const { error } = await supabase
         .from('jobs')
         .delete()
-        .eq('id', jobId);
+        .eq('id', jobId)
+        .eq('tenant_id', tenantId);
 
       if (error) throw error;
 
@@ -549,4 +562,4 @@ export const Jobs = () => {
       )}
     </div>
   );
-};
+}

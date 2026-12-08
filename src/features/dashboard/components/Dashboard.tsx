@@ -57,18 +57,20 @@ const Dashboard = () => {
   const { activeCompany } = useCompanySwitcher();
   const { currentLocationId, currentLocation } = useLocation();
   const effectiveTenantId = useEffectiveTenantId();
-  const [dateRange, setDateRange] = useState<DateRange>({
+  const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 90),
     to: new Date()
   });
 
   // Fetch Job Action Items metrics - filtered by location
   const { data: unassignedLeads = 0 } = useQuery({
-    queryKey: ['dashboard-unassigned-leads', dateRange, currentLocationId],
+    queryKey: ['dashboard-unassigned-leads', effectiveTenantId, dateRange, currentLocationId],
+    enabled: !!effectiveTenantId,
     queryFn: async () => {
       let query = supabase
         .from('pipeline_entries')
         .select('*', { count: 'exact', head: true })
+        .eq('tenant_id', effectiveTenantId!)
         .is('assigned_to', null)
         .in('status', ['lead', 'estimate', 'negotiating']);
       
@@ -84,17 +86,20 @@ const Dashboard = () => {
         query = query.lte('created_at', dateRange.to.toISOString());
       }
       
-      const { count } = await query;
+      const { count, error } = await query;
+      if (error) throw error;
       return count || 0;
     }
   });
 
   const { data: jobsForApproval = 0 } = useQuery({
-    queryKey: ['dashboard-jobs-approval', dateRange, currentLocationId],
+    queryKey: ['dashboard-jobs-approval', effectiveTenantId, dateRange, currentLocationId],
+    enabled: !!effectiveTenantId,
     queryFn: async () => {
       let query = supabase
         .from('pipeline_entries')
         .select('*', { count: 'exact', head: true })
+        .eq('tenant_id', effectiveTenantId!)
         .eq('status', 'ready_for_approval');
       
       // Filter by location if selected
@@ -109,17 +114,20 @@ const Dashboard = () => {
         query = query.lte('created_at', dateRange.to.toISOString());
       }
       
-      const { count } = await query;
+      const { count, error } = await query;
+      if (error) throw error;
       return count || 0;
     }
   });
 
   const { data: jobsInProgress = 0 } = useQuery({
-    queryKey: ['dashboard-jobs-progress', dateRange, currentLocationId],
+    queryKey: ['dashboard-jobs-progress', effectiveTenantId, dateRange, currentLocationId],
+    enabled: !!effectiveTenantId,
     queryFn: async () => {
       let query = supabase
         .from('pipeline_entries')
         .select('*', { count: 'exact', head: true })
+        .eq('tenant_id', effectiveTenantId!)
         .in('status', ['project', 'production', 'installation']);
       
       // Filter by location if selected
@@ -134,17 +142,20 @@ const Dashboard = () => {
         query = query.lte('created_at', dateRange.to.toISOString());
       }
       
-      const { count } = await query;
+      const { count, error } = await query;
+      if (error) throw error;
       return count || 0;
     }
   });
 
   const { data: watchListCount = 0 } = useQuery({
-    queryKey: ['dashboard-watch-list', currentLocationId],
+    queryKey: ['dashboard-watch-list', effectiveTenantId, currentLocationId],
+    enabled: !!effectiveTenantId,
     queryFn: async () => {
       let query = supabase
         .from('pipeline_entries')
         .select('metadata, location_id')
+        .eq('tenant_id', effectiveTenantId!)
         .not('metadata', 'is', null);
       
       // Filter by location if selected
@@ -152,7 +163,8 @@ const Dashboard = () => {
         query = query.eq('location_id', currentLocationId);
       }
       
-      const { data } = await query;
+      const { data, error } = await query;
+      if (error) throw error;
       const watchList = data?.filter(entry => {
         const metadata = entry.metadata as any;
         return metadata?.watch_list === true;
@@ -162,11 +174,13 @@ const Dashboard = () => {
   });
 
   const { data: leadsCount = 0 } = useQuery({
-    queryKey: ['dashboard-leads-count', dateRange, currentLocationId],
+    queryKey: ['dashboard-leads-count', effectiveTenantId, dateRange, currentLocationId],
+    enabled: !!effectiveTenantId,
     queryFn: async () => {
       let query = supabase
         .from('pipeline_entries')
         .select('*', { count: 'exact', head: true })
+        .eq('tenant_id', effectiveTenantId!)
         .eq('status', 'lead');
       
       // Filter by location if selected
@@ -181,18 +195,19 @@ const Dashboard = () => {
         query = query.lte('created_at', dateRange.to.toISOString());
       }
       
-      const { count } = await query;
+      const { count, error } = await query;
+      if (error) throw error;
       return count || 0;
     }
   });
 
   // Pipeline status counts - server-side aggregation via RPC (no 1000-row limit)
   const { data: pipelineStatusCounts = {}, isError: pipelineError } = useQuery({
-    queryKey: ['dashboard-pipeline-counts', user?.id, user?.active_tenant_id || user?.tenant_id, currentLocationId],
+    queryKey: ['dashboard-pipeline-counts', user?.id, effectiveTenantId, currentLocationId],
     queryFn: async () => {
       if (!user) return {};
       
-      const tenantId = user.active_tenant_id || user.tenant_id;
+      const tenantId = effectiveTenantId;
       if (!tenantId) {
         console.warn('[Dashboard] No tenant_id available for pipeline query');
         return {};
@@ -220,7 +235,7 @@ const Dashboard = () => {
       console.log('[Dashboard] Pipeline counts:', counts);
       return counts;
     },
-    enabled: !!user && !!(user.active_tenant_id || user.tenant_id),
+    enabled: !!user && !!effectiveTenantId,
     retry: 2
   });
 
@@ -359,7 +374,7 @@ const Dashboard = () => {
     const timestamp = format(new Date(), 'yyyyMMdd_HHmm');
     const metadata = [
       `Dashboard Export - Generated: ${format(new Date(), 'PPpp')}`,
-      `Date Range: ${format(dateRange.from || new Date(), 'PP')} - ${format(dateRange.to || new Date(), 'PP')}`,
+      `Date Range: ${dateRange?.from ? format(dateRange.from, 'PP') + (dateRange.to ? ' - ' + format(dateRange.to, 'PP') : ' onward') : 'All dates'}`,
       ''
     ];
 
@@ -469,8 +484,9 @@ const Dashboard = () => {
         <div className="flex flex-wrap items-center gap-2">
           <DateRangePicker
             value={dateRange}
-            onChange={(range) => setDateRange(range || { from: subDays(new Date(), 90), to: new Date() })}
+            onChange={setDateRange}
             data-testid="dashboard-date-filter"
+            allowAllDates
           />
           
           <DropdownMenu>
