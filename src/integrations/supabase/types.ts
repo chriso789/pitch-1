@@ -69690,6 +69690,10 @@ export type Database = {
         Args: { _target_id: string; _target_tenant_id: string }
         Returns: boolean
       }
+      can_switch_companies: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       can_view_all_tenants: {
         Args: Record<PropertyKey, never>
         Returns: boolean
