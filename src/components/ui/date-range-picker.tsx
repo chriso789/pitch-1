@@ -16,6 +16,7 @@ interface DateRangePickerProps {
   value?: DateRange;
   onChange?: (range: DateRange | undefined) => void;
   className?: string;
+  allowAllDates?: boolean;
   "data-testid"?: string;
 }
 
@@ -23,6 +24,7 @@ export function DateRangePicker({
   value,
   onChange,
   className,
+  allowAllDates = false,
   "data-testid": dataTestId,
 }: DateRangePickerProps) {
   const [date, setDate] = React.useState<DateRange | undefined>(value);
@@ -65,7 +67,7 @@ export function DateRangePicker({
                 format(date.from, "LLL dd, y")
               )
             ) : (
-              <span>Pick a date range</span>
+              <span>{allowAllDates ? "All dates" : "Pick a date range"}</span>
             )}
           </Button>
         </PopoverTrigger>
@@ -100,6 +102,11 @@ export function DateRangePicker({
               >
                 Last year
               </Button>
+              {allowAllDates && (
+                <Button variant="outline" size="sm" onClick={() => handleSelect(undefined)}>
+                  All dates
+                </Button>
+              )}
             </div>
           </div>
           <Calendar

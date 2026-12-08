@@ -35,8 +35,8 @@ export const CollapsibleSidebar = ({ children, defaultCollapsed = false, mobileO
   if (isMobile) {
     return (
       <Sheet open={mobileOpen} onOpenChange={onMobileOpenChange}>
-        <SheetContent side="left" className="p-0 w-72 bg-card overflow-hidden">
-          <div className="flex flex-col h-full overflow-y-auto overscroll-contain">
+        <SheetContent side="left" className="p-0 w-72 max-w-full bg-card overflow-hidden">
+          <div className="flex flex-col h-full min-h-0 overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
             {React.cloneElement(children as React.ReactElement, { 
               isCollapsed: false,
               onNavigate: () => onMobileOpenChange?.(false)

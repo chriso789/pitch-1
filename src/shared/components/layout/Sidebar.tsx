@@ -385,7 +385,7 @@ const Sidebar = ({ isCollapsed = false, onNavigate }: SidebarProps) => {
 
   return (
     <div className={cn(
-      "bg-card border-r border-border h-screen flex flex-col transition-all duration-300",
+      "bg-card border-r border-border h-full min-h-0 flex flex-col transition-all duration-300",
       isCollapsed ? "w-16" : "w-64"
     )}>
       {/* Logo & Header */}
@@ -421,7 +421,7 @@ const Sidebar = ({ isCollapsed = false, onNavigate }: SidebarProps) => {
       </div>
 
       {/* Scrollable Navigation Area */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {/* Main Navigation Section */}
         <div className="p-3">
           {!isCollapsed && (

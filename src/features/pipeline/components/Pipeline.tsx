@@ -1,7 +1,7 @@
 // Pipeline board — rebuild 2026-03-27T17:00 — estimate price lookup fix
 import React, { useState, useEffect, useCallback } from 'react';
 import { canViewAllRecords } from "@/lib/roleUtils";
-import { DndContext, DragEndEvent, DragOverlay, DragStartEvent, closestCorners } from '@dnd-kit/core';
+import { DndContext, DragEndEvent, DragOverlay, DragStartEvent, closestCorners, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +51,11 @@ import { useUserProfile } from "@/contexts/UserProfileContext";
 import { useEffectiveTenantId } from "@/hooks/useEffectiveTenantId";
 
 const Pipeline = () => {
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }),
+    useSensor(KeyboardSensor),
+  );
   const [pipelineData, setPipelineData] = useState({});
   const [loading, setLoading] = useState(true);
   const [updatingEntry, setUpdatingEntry] = useState(null);
@@ -1388,6 +1393,7 @@ const Pipeline = () => {
         </div>
       ) : (
         <DndContext
+          sensors={sensors}
           collisionDetection={closestCorners}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}

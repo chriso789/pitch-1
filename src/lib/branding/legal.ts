@@ -12,7 +12,7 @@ export const BRAND = {
   namePlain: 'Pitch Construction CRM',
   
   // Legal entity
-  company: 'Pitch Construction CRM, Inc.',
+  company: 'Pitch Construction CRM, LLC',
   
   // Copyright
   copyrightYear: new Date().getFullYear(),
@@ -21,10 +21,10 @@ export const BRAND = {
   },
   
   // Trademark notice
-  trademarkNotice: `Pitch Construction™ and Pitch Construction CRM™ are trademarks of Pitch Construction CRM, Inc. This software is not affiliated with, endorsed by, or connected to any other product or service with a similar name.`,
+  trademarkNotice: `Pitch Construction™ and Pitch Construction CRM™ are trademarks of Pitch Construction CRM, LLC This software is not affiliated with, endorsed by, or connected to any other product or service with a similar name.`,
   
   // Short trademark notice for footers
-  trademarkShort: `Pitch Construction™ and Pitch Construction CRM™ are trademarks of Pitch Construction CRM, Inc.`,
+  trademarkShort: `Pitch Construction™ and Pitch Construction CRM™ are trademarks of Pitch Construction CRM, LLC`,
   
   // Taglines
   tagline: 'The most advanced construction CRM on the market for the cost',

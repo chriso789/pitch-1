@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { Constants } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Button } from "@/components/ui/button";
@@ -7,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ActionsSelector } from "@/components/ui/actions-selector";
 import { useLocation } from "@/contexts/LocationContext";
+import { useEffectiveTenantId } from "@/hooks/useEffectiveTenantId";
 import { 
   Search, 
   Plus, 
@@ -58,8 +60,14 @@ interface Job {
 }
 
 export const Jobs = () => {
-  const navigate = useNavigate();
+  const tenantId = useEffectiveTenantId();
   const { currentLocationId } = useLocation();
+  if (!tenantId) return null;
+  return <ScopedJobs key={JSON.stringify([tenantId, currentLocationId])} tenantId={tenantId} currentLocationId={currentLocationId} />;
+};
+
+function ScopedJobs({ tenantId, currentLocationId }: { tenantId: string; currentLocationId: string | null }) {
+  const navigate = useNavigate();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [filteredJobs, setFilteredJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
@@ -109,6 +117,8 @@ export const Jobs = () => {
             status
           )
         `)
+        .eq("tenant_id", tenantId)
+        .or("is_deleted.is.null,is_deleted.eq.false")
         .order("created_at", { ascending: false });
 
       // Apply role-based filtering for users and managers
@@ -127,6 +137,7 @@ export const Jobs = () => {
           const { data: contactsInLocations } = await supabase
             .from('contacts')
             .select('id')
+            .eq('tenant_id', tenantId)
             .or(`location_id.in.(${assignedLocationIds.join(',')}),location_id.is.null`);
 
           const contactIds = contactsInLocations?.map(contact => contact.id) || [];
@@ -145,6 +156,7 @@ export const Jobs = () => {
           const { data: contactsWithoutLocation } = await supabase
             .from('contacts')
             .select('id')
+            .eq('tenant_id', tenantId)
             .is('location_id', null);
 
           const contactIds = contactsWithoutLocation?.map(contact => contact.id) || [];
@@ -167,6 +179,7 @@ export const Jobs = () => {
         const { data: contactsInLocation } = await supabase
           .from('contacts')
           .select('id')
+          .eq('tenant_id', tenantId)
           .eq('location_id', currentLocationId);
 
         const contactIds = contactsInLocation?.map(c => c.id) || [];
@@ -199,7 +212,7 @@ export const Jobs = () => {
     if (searchTerm) {
       filtered = filtered.filter(job =>
         job.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        job.job_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (job.job_number || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         `${job.contacts?.first_name} ${job.contacts?.last_name}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
         job.contacts?.address_street?.toLowerCase().includes(searchTerm.toLowerCase())
       );
@@ -215,10 +228,13 @@ export const Jobs = () => {
 
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {
+      case 'ready_for_approval':
       case 'pending':
         return 'bg-yellow-100 text-yellow-800 border-yellow-300';
+      case 'production':
       case 'in_progress':
         return 'bg-blue-100 text-blue-800 border-blue-300';
+      case 'closed':
       case 'completed':
         return 'bg-green-100 text-green-800 border-green-300';
       case 'cancelled':
@@ -262,7 +278,8 @@ export const Jobs = () => {
       const { error } = await supabase
         .from('jobs')
         .delete()
-        .eq('id', jobId);
+        .eq('id', jobId)
+        .eq('tenant_id', tenantId);
 
       if (error) throw error;
 
@@ -377,10 +394,9 @@ export const Jobs = () => {
                 className="px-3 py-2 border border-input bg-background rounded-md text-sm"
               >
                 <option value="all">All Statuses</option>
-                <option value="pending">Pending</option>
-                <option value="in_progress">In Progress</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
+                {[...new Set([...Constants.public.Enums.job_status, ...jobs.map(job => job.status)])].map(status => (
+                  <option key={status} value={status}>{formatStatus(status)}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -397,22 +413,22 @@ export const Jobs = () => {
           iconClass="text-primary"
         />
         <StatCard
-          label="Pending"
-          value={jobs.filter(job => job.status === 'pending').length}
+          label="Awaiting Approval"
+          value={jobs.filter(job => job.status === 'ready_for_approval' || job.status === 'pending').length}
           icon={Calendar}
           iconBgClass="bg-warning/10"
           iconClass="text-warning"
         />
         <StatCard
           label="In Progress"
-          value={jobs.filter(job => job.status === 'in_progress').length}
+          value={jobs.filter(job => job.status === 'production' || job.status === 'in_progress').length}
           icon={MapPin}
           iconBgClass="bg-secondary/10"
           iconClass="text-secondary"
         />
         <StatCard
-          label="Completed"
-          value={jobs.filter(job => job.status === 'completed').length}
+          label="Closed"
+          value={jobs.filter(job => job.status === 'closed' || job.status === 'completed').length}
           icon={DollarSign}
           iconBgClass="bg-success/10"
           iconClass="text-success"
@@ -549,4 +565,4 @@ export const Jobs = () => {
       )}
     </div>
   );
-};
+}
