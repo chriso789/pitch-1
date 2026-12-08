@@ -32,20 +32,23 @@ export const useCompanySwitcher = () => {
     enabled: !!profile?.id,
     queryFn: async () => {
       // Parallel fetch: accessible tenants + active tenant ID via RPC
-      const [tenantsResult, activeTenantResult] = await Promise.all([
+      const [tenantsResult, activeTenantResult, switchPermission] = await Promise.all([
         supabase.rpc('get_user_accessible_tenants'),
         // @ts-ignore - RPC function not yet in generated types
-        supabase.rpc('get_user_active_tenant_id')
+        supabase.rpc('get_user_active_tenant_id'),
+        supabase.rpc('can_switch_companies'),
       ]);
 
       if (tenantsResult.error) throw tenantsResult.error;
 
-      let baseCompanies = (tenantsResult.data as AccessibleCompany[]) || [];
+      const canSwitchCompanies = !switchPermission.error && switchPermission.data === true;
+      let baseCompanies = ((tenantsResult.data as AccessibleCompany[]) || [])
+        .filter(company => canSwitchCompanies || company.tenant_id === profile?.tenant_id);
 
       // Master role fallback: if the RPC returned nothing (e.g. missing
       // user_company_access rows), fall back to every active tenant so the
       // master can still switch companies from the header dropdown.
-      if (baseCompanies.length === 0 && profile?.role === 'master') {
+      if (baseCompanies.length === 0 && canSwitchCompanies) {
         const { data: allTenants } = await supabase
           .from('tenants')
           .select('id, name, subdomain, is_active')
@@ -75,7 +78,7 @@ export const useCompanySwitcher = () => {
 
       // Get active tenant from RPC (faster, no RLS overhead)
       const accessible = new Set(companies.map(c => c.tenant_id));
-      const isOk = (id: string | null) => !!id && (accessible.has(id) || profile?.role === 'master');
+      const isOk = (id: string | null) => !!id && accessible.has(id);
       // A tab can remember a company from a previous sign-in; drop it if this user can't access it.
       const tabId = getTabTenantId();
       if (tabId && !isOk(tabId)) clearTabTenantId();
@@ -91,7 +94,7 @@ export const useCompanySwitcher = () => {
       // Pin this tab to whatever company it resolved to on first load.
       seedTabTenantId(activeTenantId);
 
-      return { companies, activeTenantId };
+      return { companies, activeTenantId, canSwitchCompanies };
     },
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
     gcTime: 10 * 60 * 1000, // Keep in cache for 10 minutes
@@ -99,15 +102,22 @@ export const useCompanySwitcher = () => {
 
   // Update local state when data changes - filter out inactive companies from the switcher
   const allCompanies = companiesData?.companies || [];
+  const canSwitchCompanies = companiesData?.canSwitchCompanies === true;
   const companies = allCompanies
-    .filter(c => c.is_active !== false)
+    .filter(c => c.is_active !== false && (canSwitchCompanies || c.tenant_id === profile?.tenant_id))
     .sort((a, b) => a.tenant_name.localeCompare(b.tenant_name));
-  const tabIsValid = !activeCompanyId || !companiesData || profile?.role === 'master' || allCompanies.some(c => c.tenant_id === activeCompanyId);
-  const computedActiveCompanyId = (tabIsValid ? activeCompanyId : null) || companiesData?.activeTenantId || null;
+  const tabIsValid = allCompanies.some(c => c.tenant_id === activeCompanyId);
+  const computedActiveCompanyId = canSwitchCompanies
+    ? (tabIsValid ? activeCompanyId : null) || companiesData?.activeTenantId || null
+    : profile?.tenant_id || null;
 
   const [isSwitching, setIsSwitching] = useState(false);
 
   const switchCompany = async (tenantId: string) => {
+    if (!canSwitchCompanies) {
+      toast({ title: 'Company switching unavailable', description: 'Only the developer account can switch companies.', variant: 'destructive' });
+      return;
+    }
     const targetCompany = companies.find(c => c.tenant_id === tenantId);
     if (!targetCompany) {
       toast({
@@ -171,6 +181,7 @@ export const useCompanySwitcher = () => {
 
   return {
     companies,
+    canSwitchCompanies,
     activeCompany,
     activeCompanyId: computedActiveCompanyId,
     loading,

@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   from: vi.fn(),
   toast: vi.fn(),
+  role: 'master',
+  tenantId: '76ee42a0-6e96-4161-a7a6-abbdd3a6017d',
 }));
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -25,8 +27,8 @@ vi.mock('@/contexts/UserProfileContext', () => ({
       email: 'owner@example.com',
       first_name: 'Test',
       last_name: 'Owner',
-      role: 'owner',
-      tenant_id: TRISTATE,
+      role: mocks.role,
+      tenant_id: mocks.tenantId,
       active_tenant_id: TRISTATE,
       profileLoaded: true,
     },
@@ -90,9 +92,12 @@ describe('company switcher shared selection', () => {
     mocks.rpc.mockReset();
     mocks.from.mockReset();
     mocks.toast.mockReset();
+    mocks.role = 'master';
+    mocks.tenantId = TRISTATE;
     mocks.rpc.mockImplementation((name: string) => {
       if (name === 'get_user_accessible_tenants') return Promise.resolve({ data: companies, error: null });
       if (name === 'get_user_active_tenant_id') return Promise.resolve({ data: TRISTATE, error: null });
+      if (name === 'can_switch_companies') return Promise.resolve({ data: true, error: null });
       return Promise.resolve({ data: { success: true }, error: null });
     });
     mocks.from.mockReturnValue({
@@ -117,10 +122,31 @@ describe('company switcher shared selection', () => {
     expect(getTabTenantId()).toBe(SUMMIT);
   });
 
+  it('keeps a company owner in their home company despite a stale Summit tab and extra list entries', async () => {
+    mocks.role = 'owner';
+    mocks.tenantId = '14de934e-7964-4afd-940a-620d2ace125d';
+    setTabTenantId(SUMMIT);
+    mocks.rpc.mockImplementation((name: string) => {
+      if (name === 'get_user_accessible_tenants') return Promise.resolve({ data: [
+        { ...companies[0], tenant_id: mocks.tenantId, tenant_name: "O'Brien Contracting", is_primary: true }, companies[1],
+      ], error: null });
+      if (name === 'get_user_active_tenant_id') return Promise.resolve({ data: SUMMIT, error: null });
+      if (name === 'can_switch_companies') return Promise.resolve({ data: false, error: null });
+      return Promise.resolve({ data: { success: true }, error: null });
+    });
+    renderSwitchers();
+    await waitFor(() => expect(screen.getByTestId('header-company')).toHaveTextContent("O'Brien Contracting"));
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Summit' }));
+    expect(mocks.rpc).not.toHaveBeenCalledWith('switch_active_tenant', expect.anything());
+    expect(screen.getByTestId('dashboard-company')).toHaveTextContent("O'Brien Contracting");
+    await waitFor(() => expect(getTabTenantId()).toBe('14de934e-7964-4afd-940a-620d2ace125d'));
+  });
+
   it('keeps the previous company everywhere when the server rejects a switch', async () => {
     mocks.rpc.mockImplementation((name: string) => {
       if (name === 'get_user_accessible_tenants') return Promise.resolve({ data: companies, error: null });
       if (name === 'get_user_active_tenant_id') return Promise.resolve({ data: TRISTATE, error: null });
+      if (name === 'can_switch_companies') return Promise.resolve({ data: true, error: null });
       if (name === 'switch_active_tenant') {
         return Promise.resolve({ data: { success: false, error: 'Access denied to this company' }, error: null });
       }

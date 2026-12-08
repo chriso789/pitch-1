@@ -110,8 +110,10 @@ export const UserProfileProvider = ({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (!tabTenantId) return;
     setProfile(current => {
-      if (!current || current.active_tenant_id === tabTenantId) return current;
-      return { ...current, active_tenant_id: tabTenantId };
+      if (!current) return current;
+      const tenantId = current.role === 'master' ? tabTenantId : current.tenant_id;
+      if (current.active_tenant_id === tenantId) return current;
+      return { ...current, active_tenant_id: tenantId };
     });
   }, [tabTenantId]);
 
@@ -145,7 +147,9 @@ export const UserProfileProvider = ({ children }: { children: React.ReactNode })
     const metadataActiveTenantId = user.user_metadata?.active_tenant_id || metadataTenantId;
     const effectiveTenantId = cached?.tenant_id || cachedIdentity?.tenant_id || metadataTenantId || '';
     // A tab-scoped company selection always wins so two tabs can stay in different companies.
-    const effectiveActiveTenantId = getTabTenantId() || cached?.active_tenant_id || cachedIdentity?.active_tenant_id || metadataActiveTenantId || '';
+    const effectiveActiveTenantId = effectiveRole === 'master'
+      ? getTabTenantId() || cached?.active_tenant_id || cachedIdentity?.active_tenant_id || metadataActiveTenantId || ''
+      : effectiveTenantId;
     
     // Must have both role AND valid tenant to be considered loaded
     // NOTE: Don't require first_name/last_name here (metadata may not include them on some accounts)
@@ -205,7 +209,7 @@ export const UserProfileProvider = ({ children }: { children: React.ReactNode })
         company_name: result.company_name,
         role: result.role,
         tenant_id: result.tenant_id,
-        active_tenant_id: getTabTenantId() || result.active_tenant_id || result.tenant_id,
+        active_tenant_id: result.role === 'master' ? getTabTenantId() || result.active_tenant_id || result.tenant_id : result.tenant_id,
         phone: result.phone,
         title: result.title,
         is_developer: result.is_developer,
@@ -268,7 +272,7 @@ export const UserProfileProvider = ({ children }: { children: React.ReactNode })
       company_name: dbProfile.company_name,
       role: dbRole,
       tenant_id: dbProfile.tenant_id,
-      active_tenant_id: getTabTenantId() || dbProfile.active_tenant_id || dbProfile.tenant_id,
+      active_tenant_id: dbRole === 'master' ? getTabTenantId() || dbProfile.active_tenant_id || dbProfile.tenant_id : dbProfile.tenant_id,
       phone: dbProfile.phone,
       title: dbProfile.title,
       is_developer: dbProfile.is_developer,

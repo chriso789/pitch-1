@@ -18,14 +18,14 @@ import { useCompanySwitcher } from '@/hooks/useCompanySwitcher';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
 
 export const CompanySwitcher = () => {
-  const { companies, activeCompany, loading, switchCompany } = useCompanySwitcher();
+  const { companies, activeCompany, loading, switchCompany, canSwitchCompanies } = useCompanySwitcher();
   const { user } = useCurrentUser();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
 
   // Hide if user only has access to one company (unless master who can manage all)
-  if (loading || (companies.length <= 1 && user?.role !== 'master')) {
+  if (loading || !canSwitchCompanies) {
     return null;
   }
 

@@ -29,6 +29,7 @@
 - PDF Studio tools are switched per company in `tenant_pdf_tool_settings` (admins only) and the `documents_pdf_tool_guard` trigger refuses PDF versions/conversions whose `metadata.pdf_tool` is off, so hiding buttons is never the only control and no browser override exists.
 - Read nested `AGENTS.md`. Cloud jobs use consent-gated leases; separate browser tests cap at ten. Inference hides provenance; outlines unverified. Handlers use `_shared`.
 - Menus use `useEffectiveTenantId`; refresh company switches; tiers never override them.
+- Company switching is authorized by the server's `can_switch_companies` capability; both header and wrong-company actions use the common hook, while ordinary profile contexts discard stale cross-company tab selections.
 - Photo Intelligence: docs/PHOTO_INTELLIGENCE_REQUIREMENTS.md — DINOv2 similarity+margin, unknown-on-uncertain, hard negatives; immutable originals, trusted hashes; second-inspector approval; audited company opt-in; counts-only overview; property-isolated evaluation, promotion gates; possible-anomaly regions only; uncertainty review-only; Image Trainer platform-role/DB enforced; company admins set opt-in.
 
 - Pins use `/pin/drop`: coordinate identity/read-back; lookup cannot block saves.

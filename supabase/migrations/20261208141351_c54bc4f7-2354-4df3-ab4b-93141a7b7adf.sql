@@ -1,0 +1,1 @@
+ALTER FUNCTION public.can_switch_companies() SECURITY INVOKER; NOTIFY pgrst,'reload schema';

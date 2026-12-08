@@ -1,5 +1,12 @@
 # Roadmap
 
+## Developer-only company switching (2026-12-08)
+- [x] Remove and audit only the erroneous support-account Summit demo grant; retain its O'Brien assignment and developer access
+- [x] Restrict server list/switch to the developer capability, hide ordinary-user switch controls and ignore stale cross-company profile/tab selections
+- [x] Regression tests pass; saved support access contains only O'Brien, active/home company match, and server capability checks the developer's authenticated identity plus protected role; new migration warning removed by using caller permissions
+- [x] Rule audit: only the developer may switch companies. Read header/menu, shared switcher, WrongCompanyNotice, profile bootstrap/cache, effective/active hooks, get_user_accessible_tenants, switch_active_tenant, resolve_request_tenant_id, get_user_active_tenant_id, get_user_tenant_ids, caller_belongs_to_tenant and shared edge tenant helpers. List/switch/header/remembered-context paths corrected; membership helpers retain legitimate permissions, and no background switch writer exists in searched functions. Broader existing RLS findings are recorded in the scoped report and unchanged; 204 prior linter warnings remain.
+- [ ] Authenticated path: UNVERIFIED — external Supabase cannot mint a signed-in sandbox session
+
 ## Invoice validation failure (2026-12-08)
 - [x] Verify the two invoice-create attempts returned HTTP 400 and no invoice was saved; normalize negative-quantity credits without changing amounts and expose the server's rejection reason
 - [x] 38 invoice regressions pass; preview build OK; request-body errors are exposed and negative-quantity credits preserve signed amounts in API payloads

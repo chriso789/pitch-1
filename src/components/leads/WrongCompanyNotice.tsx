@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Building2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
-import { useToast } from '@/hooks/use-toast';
+import { useCompanySwitcher } from '@/hooks/useCompanySwitcher';
 
 interface Props {
   entryId?: string;
@@ -25,7 +25,7 @@ interface LocateResult {
  */
 export const WrongCompanyNotice = ({ entryId, entityLabel }: Props) => {
   const navigate = useNavigate();
-  const { toast } = useToast();
+  const { canSwitchCompanies, switchCompany } = useCompanySwitcher();
   const [checking, setChecking] = useState(true);
   const [result, setResult] = useState<LocateResult | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -53,26 +53,14 @@ export const WrongCompanyNotice = ({ entryId, entityLabel }: Props) => {
   }, [entryId]);
 
   const handleSwitch = async () => {
-    if (!result?.tenant_id) return;
+    if (!result?.tenant_id || !canSwitchCompanies) return;
     setSwitching(true);
-    const { data, error } = await supabase.rpc('switch_active_tenant' as any, {
-      p_tenant_id: result.tenant_id,
-    });
-    const res = data as { success?: boolean; error?: string } | null;
-    if (error || !res?.success) {
-      setSwitching(false);
-      toast({
-        title: 'Switch failed',
-        description: error?.message || res?.error || 'Unable to switch company',
-        variant: 'destructive',
-      });
-      return;
-    }
-    window.location.reload();
+    await switchCompany(result.tenant_id);
+    setSwitching(false);
   };
 
   const wrongCompany =
-    result?.found && result.tenant_id && result.tenant_id !== result.active_tenant_id;
+    canSwitchCompanies && result?.found && result.tenant_id && result.tenant_id !== result.active_tenant_id;
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen space-y-4 px-6 text-center">
