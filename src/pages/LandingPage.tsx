@@ -266,6 +266,18 @@ const LandingPage = () => {
             </Button>
           </div>
 
+          <div className="mb-10 flex flex-col items-center gap-3">
+            <Button asChild size="lg" className="bg-slate-900 hover:bg-slate-800 text-white text-lg px-8 py-6">
+              <a href="https://testflight.apple.com/join/Q7wxYQFx">
+                Download for iPhone
+              </a>
+            </Button>
+            <p className="text-sm text-slate-600 max-w-md">
+              Available in beta through Apple TestFlight. Install TestFlight, then Pitch CRM,
+              and sign in with your existing company account. This beta excludes France.
+            </p>
+          </div>
+
           {/* Demo Video Modal */}
           <DemoVideoModal 
             isOpen={showDemo} 
@@ -517,6 +529,7 @@ const LandingPage = () => {
             <div>
               <h4 className="font-bold mb-4">Product</h4>
               <ul className="space-y-2 text-slate-400 text-sm">
+                <li><a href="https://testflight.apple.com/join/Q7wxYQFx" className="hover:text-white transition-colors">Download for iPhone (TestFlight beta)</a></li>
                 <li><button onClick={() => navigate('/features')} className="hover:text-white transition-colors">Features</button></li>
                 <li><button onClick={() => navigate('/pricing')} className="hover:text-white transition-colors">Pricing</button></li>
                 <li><button onClick={() => { document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' }); }} className="hover:text-white transition-colors">Integrations</button></li>
