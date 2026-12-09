@@ -39,15 +39,18 @@ Deno.serve(async (req) => {
       handled.push(ev.id);
     }
     await markDispatched(handled);
+    let workflowEmail: Awaited<ReturnType<typeof queueWorkflowNotificationEmails>> | null = null;
+    let workflowEmailError = false;
     if (!body.event_id) {
       try {
-        await queueWorkflowNotificationEmails(admin, SUPABASE_URL, SERVICE_ROLE);
+        workflowEmail = await queueWorkflowNotificationEmails(admin, SUPABASE_URL, SERVICE_ROLE);
       } catch (error) {
+        workflowEmailError = true;
         console.error('[dispatcher] workflow notification queue unavailable', error);
       }
     }
 
-    return json({ processed: events.length, queued, skipped }, 200);
+    return json({ processed: events.length, queued, skipped, workflow_email: workflowEmail, workflow_email_error: workflowEmailError }, 200);
   } catch (e) {
     console.error('[automation-dispatcher] error', e);
     return json({ error: String(e) }, 500);

@@ -7,7 +7,7 @@ export async function queueWorkflowNotificationEmails(
 ) {
   const { data, error } = await admin.rpc('claim_workflow_notification_emails');
   if (error) throw error;
-  await Promise.all((data ?? []).map(async (delivery: {
+  const outcomes = await Promise.all((data ?? []).map(async (delivery: {
     id: string;
     email: string;
     audience: string;
@@ -46,6 +46,17 @@ export async function queueWorkflowNotificationEmails(
     }
     const { error: updateError } = await admin.from('workflow_notification_deliveries')
       .update({ state, reason }).eq('id', delivery.id).eq('state', 'processing');
-    if (updateError) console.error('[workflow-notifications] status update failed', delivery.id);
+    if (updateError) {
+      console.error('[workflow-notifications] status update failed', delivery.id);
+      return 'status_write_failed';
+    }
+    return state;
   }));
+  return {
+    claimed: outcomes.length,
+    queued: outcomes.filter(outcome => outcome === 'queued').length,
+    skipped: outcomes.filter(outcome => outcome === 'skipped').length,
+    failed: outcomes.filter(outcome => outcome === 'failed').length,
+    status_write_failed: outcomes.filter(outcome => outcome === 'status_write_failed').length,
+  };
 }

@@ -33,11 +33,12 @@ Deno.test('workflow email handoff preserves audiences and reports queue outcomes
         }),
       }),
     };
-    await queueWorkflowNotificationEmails(
+    const summary = await queueWorkflowNotificationEmails(
       admin as unknown as Parameters<typeof queueWorkflowNotificationEmails>[0],
       'https://supabase.example.test',
       'test-credential',
     );
+    assertEquals(summary, { claimed: 3, queued: 1, skipped: 1, failed: 1, status_write_failed: 0 });
     assertEquals(updates.get('staff-1'), { state: 'queued', reason: null });
     assertEquals(updates.get('home-1'), { state: 'skipped', reason: 'email_suppressed' });
     assertEquals(updates.get('staff-2'), { state: 'failed', reason: 'email_queue_outcome_unknown' });
