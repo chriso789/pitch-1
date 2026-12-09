@@ -14,7 +14,7 @@ const events = {
   status_changed: 'Status changed',
 } as const;
 const eventKeys = Object.keys(events) as Array<keyof typeof events>;
-const channels = { in_app: 'In-app', email: 'Email' } as const;
+const channels = { in_app: 'In-app', email: 'Email', sms: 'SMS', push: 'iPhone push' } as const;
 const channelKeys = Object.keys(channels) as Array<keyof typeof channels>;
 type Rule = { audience: string; recipient: string; event: string; channel: string };
 type Preference = { event: string; channel: string; enabled: boolean };
@@ -84,7 +84,7 @@ function WorkflowSettings({ tenant }: { tenant: string }) {
             {channelKeys.map(channel => (
               <label key={channel} className="flex min-h-9 items-center gap-2">
                 <input type="checkbox" disabled={save.isPending}
-                  checked={settings.preferences.find(p => p.event === event && p.channel === channel)?.enabled ?? true}
+                  checked={settings.preferences.find(p => p.event === event && p.channel === channel)?.enabled ?? (channel === 'in_app' || channel === 'email')}
                   onChange={e => save.mutate({ name: 'set_workflow_notification_preference', args: {
                     p_event: event, p_channel: channel, p_enabled: e.target.checked,
                   } })} />
@@ -140,7 +140,7 @@ function WorkflowSettings({ tenant }: { tenant: string }) {
             {settings.deliveries.map((d, i) => (
               <li key={i} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
                 <span>{d.audience} · {events[d.event as keyof typeof events] ?? d.event} · {channels[d.channel as keyof typeof channels] ?? d.channel}</span>
-                <span title={d.reason ?? undefined}>{d.state === 'queued' ? 'Email queued' : d.state}{d.reason ? ` · ${d.reason.replaceAll('_', ' ')}` : ''}</span>
+                <span title={d.reason ?? undefined}>{d.state === 'queued' ? 'Accepted for delivery' : d.state}{d.reason ? ` · ${d.reason.replaceAll('_', ' ')}` : ''}</span>
                 <time dateTime={d.created_at}>{new Date(d.created_at).toLocaleString()}</time>
               </li>
             ))}

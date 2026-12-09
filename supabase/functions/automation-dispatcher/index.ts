@@ -7,6 +7,7 @@
 //   - {event_id: uuid}    : process exactly one event (realtime kick)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { corsHeaders } from '../_shared/cors.ts';
+import { queueWorkflowStaffMessages } from '../_shared/workflow-notification-staff.ts';
 import { queueWorkflowNotificationEmails } from '../_shared/workflow-notification-mail.ts';
 import { evaluateConditions } from '../_shared/conditions.ts';
 
@@ -41,7 +42,13 @@ Deno.serve(async (req) => {
     await markDispatched(handled);
     if (!body.event_id) {
       try {
-        await queueWorkflowNotificationEmails(admin, SUPABASE_URL, SERVICE_ROLE);
+        const channels = await Promise.allSettled([
+          queueWorkflowNotificationEmails(admin, SUPABASE_URL, SERVICE_ROLE),
+          queueWorkflowStaffMessages(admin, SUPABASE_URL, SERVICE_ROLE),
+        ]);
+        for (const channel of channels) {
+          if (channel.status === 'rejected') console.error('[dispatcher] workflow channel unavailable', channel.reason);
+        }
       } catch (error) {
         console.error('[dispatcher] workflow notification queue unavailable', error);
       }
