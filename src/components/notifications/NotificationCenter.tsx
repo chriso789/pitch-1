@@ -210,6 +210,9 @@ export function NotificationCenter() {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => navigate('/settings/notifications')}>
+          Notification settings
+        </DropdownMenuItem>
 
         <ScrollArea className="h-[400px]">
           {loading ? (

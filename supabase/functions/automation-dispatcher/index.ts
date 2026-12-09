@@ -7,6 +7,7 @@
 //   - {event_id: uuid}    : process exactly one event (realtime kick)
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { corsHeaders } from '../_shared/cors.ts';
+import { queueWorkflowNotificationEmails } from '../_shared/workflow-notification-mail.ts';
 import { evaluateConditions } from '../_shared/conditions.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -38,6 +39,13 @@ Deno.serve(async (req) => {
       handled.push(ev.id);
     }
     await markDispatched(handled);
+    if (!body.event_id) {
+      try {
+        await queueWorkflowNotificationEmails(admin, SUPABASE_URL, SERVICE_ROLE);
+      } catch (error) {
+        console.error('[dispatcher] workflow notification queue unavailable', error);
+      }
+    }
 
     return json({ processed: events.length, queued, skipped }, 200);
   } catch (e) {
