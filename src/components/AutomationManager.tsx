@@ -10,6 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Trash2, Edit, Plus, Play, Pause } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { useEffectiveTenantId } from '@/hooks/useEffectiveTenantId';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Link } from 'react-router-dom';
 import { useToast } from '@/hooks/use-toast';
 
 interface Automation {
@@ -22,6 +25,20 @@ interface Automation {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+type Audience = 'staff' | 'clients' | 'review';
+
+function automationAudience(actions: Automation['actions']): Audience {
+  if (!Array.isArray(actions) || actions.length === 0) return 'review';
+  const audiences = new Set(actions.map(action => {
+    const recipient = action?.params?.recipient_type;
+    if (['homeowner', 'customer', 'client', 'contact'].includes(recipient)) return 'clients';
+    if (['staff', 'sales_rep', 'project_manager', 'assigned_rep', 'owner'].includes(recipient)
+      || ['assign_task', 'create_task', 'create_internal_note', 'assign_user'].includes(action?.type)) return 'staff';
+    return 'review';
+  }));
+  return audiences.size === 1 ? [...audiences][0] : 'review';
 }
 
 interface AutomationDialogProps {
@@ -41,21 +58,23 @@ const AutomationDialog: React.FC<AutomationDialogProps> = ({ automation, onSave,
   const handleSave = async () => {
     try {
       if (automation) {
-        await supabase.rpc('api_automations_update', {
+        const { error } = await supabase.rpc('api_automations_update', {
           p_id: automation.id,
           p_name: name,
           p_description: description,
-          p_trigger_conditions: {},
-          p_actions: []
+          p_trigger_conditions: automation.trigger_conditions ?? {},
+          p_actions: automation.actions ?? []
         });
+        if (error) throw error;
       } else {
-        await supabase.rpc('api_automations_create', {
+        const { error } = await supabase.rpc('api_automations_create', {
           p_name: name,
           p_description: description,
           p_trigger_type: triggerType,
           p_trigger_conditions: {},
           p_actions: []
         });
+        if (error) throw error;
       }
       
       toast({
@@ -141,6 +160,12 @@ const AutomationDialog: React.FC<AutomationDialogProps> = ({ automation, onSave,
 };
 
 export const AutomationManager: React.FC = () => {
+  const tenantId = useEffectiveTenantId();
+  return tenantId ? <CompanyAutomationManager key={tenantId} tenantId={tenantId} /> : null;
+};
+
+function CompanyAutomationManager({ tenantId }: { tenantId: string }) {
+  const [audience, setAudience] = useState<Audience>('staff');
   const [automations, setAutomations] = useState<Automation[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
@@ -150,6 +175,7 @@ export const AutomationManager: React.FC = () => {
       const { data, error } = await supabase
         .from('automations')
         .select('*')
+        .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -171,7 +197,7 @@ export const AutomationManager: React.FC = () => {
       const { error } = await supabase
         .from('automations')
         .update({ is_active: !isActive })
-        .eq('id', id);
+        .eq('id', id).eq('tenant_id', tenantId);
 
       if (error) throw error;
       
@@ -198,7 +224,7 @@ export const AutomationManager: React.FC = () => {
       const { error } = await supabase
         .from('automations')
         .delete()
-        .eq('id', id);
+        .eq('id', id).eq('tenant_id', tenantId);
 
       if (error) throw error;
       
@@ -222,6 +248,8 @@ export const AutomationManager: React.FC = () => {
     fetchAutomations();
   }, []);
 
+  const visible = automations.filter(automation => automationAudience(automation.actions) === audience);
+
   if (loading) {
     return <div className="p-6">Loading automations...</div>;
   }
@@ -244,12 +272,23 @@ export const AutomationManager: React.FC = () => {
         />
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs value={audience} onValueChange={value => setAudience(value as Audience)}>
+          <TabsList aria-label="Automation audience">
+            <TabsTrigger value="staff">Staff</TabsTrigger>
+            <TabsTrigger value="clients">Clients</TabsTrigger>
+            <TabsTrigger value="review">Mixed or unclassified</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Button asChild variant="outline"><Link to="/settings/notifications">Notification settings</Link></Button>
+      </div>
+
       <div className="grid gap-4">
-        {automations.length === 0 ? (
+        {visible.length === 0 ? (
           <Card>
             <CardContent className="flex items-center justify-center py-12">
               <div className="text-center">
-                <h3 className="text-lg font-medium">No automations yet</h3>
+                <h3 className="text-lg font-medium">No automations in this group</h3>
                 <p className="text-muted-foreground mb-4">
                   Create your first automation to get started
                 </p>
@@ -261,7 +300,7 @@ export const AutomationManager: React.FC = () => {
             </CardContent>
           </Card>
         ) : (
-          automations.map((automation) => (
+          visible.map((automation) => (
             <Card key={automation.id}>
               <CardHeader>
                 <div className="flex items-center justify-between">
@@ -321,4 +360,4 @@ export const AutomationManager: React.FC = () => {
       </div>
     </div>
   );
-};
+}

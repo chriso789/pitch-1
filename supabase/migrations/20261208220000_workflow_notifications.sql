@@ -1,4 +1,4 @@
-create table public.workflow_notification_rules (
+create table if not exists public.workflow_notification_rules (
   tenant_id uuid not null references public.tenants(id) on delete cascade,
   audience text not null check (audience in ('staff','homeowner')),
   event text not null check (event in ('job_updated','note_added','lead_assigned','project_assigned','invoice_uploaded','status_changed')),
@@ -8,7 +8,7 @@ create table public.workflow_notification_rules (
   check ((audience='staff' and (recipient in ('assigned','owners') or recipient ~ '^[0-9a-f-]{36}$')) or
          (audience='homeowner' and recipient='homeowner' and channel='email' and event='status_changed'))
 );
-create table public.workflow_notification_preferences (
+create table if not exists public.workflow_notification_preferences (
   tenant_id uuid not null references public.tenants(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   event text not null check (event in ('job_updated','note_added','lead_assigned','project_assigned','invoice_uploaded','status_changed')),
@@ -16,7 +16,7 @@ create table public.workflow_notification_preferences (
   enabled boolean not null,
   primary key (tenant_id,user_id,event,channel)
 );
-create table public.workflow_notification_deliveries (
+create table if not exists public.workflow_notification_deliveries (
   id uuid primary key default gen_random_uuid(),
   tenant_id uuid not null references public.tenants(id) on delete cascade,
   audience text not null check (audience in ('staff','homeowner')),
@@ -30,20 +30,20 @@ create table public.workflow_notification_deliveries (
   created_at timestamptz not null default now(),
   claimed_at timestamptz
 );
-create index workflow_notification_pending_idx on public.workflow_notification_deliveries(created_at) where state='pending';
-create index workflow_notification_history_idx on public.workflow_notification_deliveries(tenant_id,created_at desc);
+create index if not exists workflow_notification_pending_idx on public.workflow_notification_deliveries(created_at) where state='pending';
+create index if not exists workflow_notification_history_idx on public.workflow_notification_deliveries(tenant_id,created_at desc);
 alter table public.workflow_notification_rules enable row level security;
 alter table public.workflow_notification_preferences enable row level security;
 alter table public.workflow_notification_deliveries enable row level security;
 revoke all on public.workflow_notification_rules, public.workflow_notification_preferences, public.workflow_notification_deliveries from anon, authenticated;
 
-create function public.is_workflow_notification_owner(p_tenant uuid)
+create or replace function public.is_workflow_notification_owner(p_tenant uuid)
 returns boolean language sql stable security definer set search_path='' as $$
   select public.caller_belongs_to_tenant(p_tenant) and exists (
     select from public.profiles p where p.id=auth.uid() and p.tenant_id=p_tenant and p.is_active and p.role='owner')
 $$;
 
-create function public.get_workflow_notification_settings(p_tenant uuid)
+create or replace function public.get_workflow_notification_settings(p_tenant uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare owner_access boolean;
 begin
@@ -65,7 +65,7 @@ begin
     ) d),'[]'::jsonb) else '[]'::jsonb end);
 end $$;
 
-create function public.set_workflow_notification_rule(
+create or replace function public.set_workflow_notification_rule(
   p_tenant uuid,p_audience text,p_event text,p_recipient text,p_channel text,p_enabled boolean
 ) returns void language plpgsql security definer set search_path='' as $$
 begin
@@ -84,7 +84,7 @@ begin
   end if;
 end $$;
 
-create function public.set_workflow_notification_preference(p_tenant uuid,p_event text,p_channel text,p_enabled boolean)
+create or replace function public.set_workflow_notification_preference(p_tenant uuid,p_event text,p_channel text,p_enabled boolean)
 returns void language plpgsql security definer set search_path='' as $$
 begin
   if auth.uid() is null or public.caller_belongs_to_tenant(p_tenant) is not true then
@@ -100,7 +100,7 @@ alter table public.user_notifications add constraint user_notifications_type_che
   'mention','lead_hot','estimate_viewed','proposal_signed','appointment_scheduled','deal_closed','security_alert','quote_viewed',
   'invoice_viewed','invoice_action','invoice_paid','invoice_bounced','workflow_alert'));
 
-create function public.emit_workflow_notification(
+create or replace function public.emit_workflow_notification(
   p_tenant uuid,p_event text,p_subject uuid,p_link text,p_assigned uuid[],p_homeowner uuid default null
 ) returns void language plpgsql security definer set search_path='' as $$
 declare target record; delivery_id uuid; should_deliver boolean;
@@ -114,7 +114,7 @@ begin
       and ((r.recipient='owners' and p.role='owner') or (r.recipient='assigned' and p.id=any(p_assigned)) or r.recipient=p.id::text)
   loop
     should_deliver := coalesce((select enabled from public.workflow_notification_preferences
-      where tenant_id=p_tenant and user_id=target.user_id and event=p_event and channel=target.channel),true);
+      where tenant_id=p_tenant and user_id=target.user_id and event=p_event and channel=target.channel),target.channel in ('in_app','email'));
     insert into public.workflow_notification_deliveries (tenant_id,audience,event,channel,user_id,subject_id,state,reason)
     values(p_tenant,'staff',p_event,target.channel,target.user_id,p_subject,
       case when not should_deliver then 'skipped' when target.channel='in_app' then 'delivered' else 'pending' end,
@@ -135,7 +135,7 @@ begin
   end if;
 end $$;
 
-create function public.capture_workflow_notification()
+create or replace function public.capture_workflow_notification()
 returns trigger language plpgsql security definer set search_path='' as $$
 declare
   n jsonb := to_jsonb(new);
@@ -204,16 +204,23 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists workflow_alert_lead on public.pipeline_entries;
 create trigger workflow_alert_lead after insert or update on public.pipeline_entries for each row execute function public.capture_workflow_notification();
+drop trigger if exists workflow_alert_project on public.projects;
 create trigger workflow_alert_project after insert or update on public.projects for each row execute function public.capture_workflow_notification();
+drop trigger if exists workflow_alert_job on public.jobs;
 create trigger workflow_alert_job after insert or update on public.jobs for each row execute function public.capture_workflow_notification();
+drop trigger if exists workflow_alert_note on public.internal_notes;
 create trigger workflow_alert_note after insert on public.internal_notes for each row execute function public.capture_workflow_notification();
+drop trigger if exists workflow_alert_invoice_document on public.documents;
 create trigger workflow_alert_invoice_document after insert on public.documents for each row execute function public.capture_workflow_notification();
+drop trigger if exists workflow_alert_invoice on public.project_cost_invoices;
 create trigger workflow_alert_invoice after insert or update of document_url on public.project_cost_invoices for each row execute function public.capture_workflow_notification();
+drop trigger if exists workflow_alert_production on public.production_workflows;
 create trigger workflow_alert_production after update of current_stage on public.production_workflows
 for each row execute function public.capture_workflow_notification();
 
-create function public.claim_workflow_notification_emails()
+create or replace function public.claim_workflow_notification_emails()
 returns table(id uuid,email text,audience text,event text)
 language plpgsql security definer set search_path='' as $$
 begin
