@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "tables": {
+    "tenants": [
+      "id",
+      "name",
+      "created_at"
+    ],
+    "contacts": [
+      "id",
+      "tenant_id",
+      "first_name",
+      "last_name",
+      "email",
+      "phone",
+      "created_at",
+      "updated_at",
+      "is_deleted",
+      "assigned_to"
+    ],
+    "pipeline_entries": [
+      "id",
+      "tenant_id",
+      "contact_id",
+      "lead_name",
+      "status",
+      "assigned_to",
+      "secondary_assigned_to",
+      "location_id",
+      "created_at",
+      "updated_at",
+      "estimated_value",
+      "is_deleted"
+    ],
+    "pipeline_stages": [
+      "id",
+      "tenant_id",
+      "name",
+      "key",
+      "stage_order",
+      "is_active"
+    ],
+    "projects": [
+      "id",
+      "tenant_id",
+      "pipeline_entry_id",
+      "name",
+      "status",
+      "project_manager_id",
+      "location_id",
+      "created_at",
+      "updated_at",
+      "start_date",
+      "estimated_completion_date"
+    ],
+    "jobs": [
+      "id",
+      "tenant_id",
+      "project_id",
+      "pipeline_entry_id",
+      "contact_id",
+      "assigned_to",
+      "name",
+      "status",
+      "job_number",
+      "created_at",
+      "updated_at",
+      "estimated_value",
+      "is_deleted"
+    ],
+    "documents": [
+      "id",
+      "tenant_id",
+      "contact_id",
+      "project_id",
+      "pipeline_entry_id",
+      "document_type",
+      "file_path",
+      "filename",
+      "mime_type",
+      "file_size",
+      "created_at"
+    ],
+    "project_invoices": [
+      "id",
+      "tenant_id",
+      "pipeline_entry_id",
+      "invoice_number",
+      "amount",
+      "balance",
+      "status",
+      "created_at"
+    ],
+    "project_payments": [
+      "id",
+      "tenant_id",
+      "pipeline_entry_id",
+      "invoice_id",
+      "amount",
+      "payment_date",
+      "payment_method",
+      "created_at"
+    ],
+    "project_photos": [
+      "id",
+      "tenant_id",
+      "project_id",
+      "storage_path",
+      "filename",
+      "created_at"
+    ],
+    "enhanced_estimates": [
+      "id",
+      "tenant_id",
+      "pipeline_entry_id",
+      "project_id",
+      "estimate_number",
+      "status",
+      "created_at",
+      "updated_at"
+    ],
+    "locations": [
+      "id",
+      "tenant_id",
+      "name",
+      "location_code",
+      "is_primary",
+      "is_active",
+      "address_city",
+      "address_state",
+      "created_at"
+    ],
+    "appointments": [
+      "id",
+      "tenant_id",
+      "contact_id",
+      "assigned_to",
+      "appointment_type",
+      "status",
+      "created_at",
+      "updated_at"
+    ],
+    "tasks": [
+      "id",
+      "tenant_id",
+      "contact_id",
+      "pipeline_entry_id",
+      "project_id",
+      "assigned_to",
+      "title",
+      "status",
+      "due_date",
+      "priority",
+      "created_at",
+      "updated_at"
+    ],
+    "production_workflows": [
+      "id",
+      "tenant_id",
+      "project_id",
+      "pipeline_entry_id",
+      "current_stage",
+      "created_at",
+      "updated_at"
+    ],
+    "commission_earnings": [
+      "id",
+      "tenant_id",
+      "user_id",
+      "project_id",
+      "pipeline_entry_id",
+      "commission_amount",
+      "status",
+      "created_at"
+    ],
+    "project_cost_invoices": [
+      "id",
+      "tenant_id",
+      "pipeline_entry_id",
+      "project_id",
+      "invoice_amount",
+      "invoice_number",
+      "invoice_type",
+      "status",
+      "invoice_date",
+      "created_at"
+    ],
+    "agreement_instances": [
+      "id",
+      "tenant_id",
+      "contact_id",
+      "pipeline_entry_id",
+      "project_id",
+      "status",
+      "created_at",
+      "updated_at"
+    ],
+    "signature_envelopes": [
+      "id",
+      "tenant_id",
+      "pipeline_entry_id",
+      "project_id",
+      "contact_id",
+      "status",
+      "created_at",
+      "updated_at",
+      "completed_at"
+    ],
+    "communication_history": [
+      "id",
+      "tenant_id",
+      "contact_id",
+      "pipeline_entry_id",
+      "project_id",
+      "communication_type",
+      "direction",
+      "created_at",
+      "subject"
+    ],
+    "user_company_access": [
+      "id",
+      "tenant_id",
+      "user_id",
+      "is_active",
+      "created_at"
+    ],
+    "audit_log": [
+      "id",
+      "tenant_id",
+      "table_name",
+      "record_id",
+      "action",
+      "changed_by"
+    ]
+  },
+  "tenant_prefix_buckets": [
+    "documents",
+    "customer-photos"
+  ]
+}

@@ -1,3 +1,4 @@
+import { DriveBackupDashboard } from './DriveBackupDashboard';
 import { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -281,7 +282,8 @@ export const PlatformAdmin = () => {
         </TabsContent>
 
         <TabsContent value="backups" className="mt-4">
-          <BackupStatusDashboard />
+          <DriveBackupDashboard />
+          <div className="mt-4"><BackupStatusDashboard /></div>
         </TabsContent>
 
         <TabsContent value="restore" className="mt-4">
