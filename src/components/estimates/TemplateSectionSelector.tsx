@@ -1,3 +1,4 @@
+import { collectLaborSectionItems, splitLaborSectionItems } from '@/lib/estimates/laborSectionItems';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -196,7 +197,9 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
       // Check both possible keys: 'materials'/'labor' and 'material'/'labor'
       const primaryKey = sectionType === 'material' ? 'materials' : 'labor';
       const fallbackKey = sectionType === 'material' ? 'material' : 'labor';
-      const rawSectionItems = items[primaryKey] || items[fallbackKey];
+      const rawSectionItems = sectionType === 'labor'
+        ? collectLaborSectionItems(items)
+        : (items[primaryKey] || items[fallbackKey]);
       
       console.log('[TemplateSectionSelector] Line items found:', {
         primaryKey,
@@ -243,6 +246,7 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
             color_specs: item.color_specs || item.metadata?.color_specs,
             requires_color: item.requires_color ?? item.metadata?.requires_color ?? false,
             metadata: item.metadata,
+            _section: item._section,
           } as any;
         });
         
@@ -445,10 +449,9 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
       if (!existing) throw new Error('Selected estimate not found');
 
       const existingLineItems = (existing?.line_items as unknown as Record<string, LineItem[]>) || {};
-      const updatedLineItems = {
-        ...existingLineItems,
-        [sectionKey]: items
-      } as unknown as Record<string, unknown>;
+      const updatedLineItems = (sectionType === 'labor'
+        ? { ...existingLineItems, ...splitLaborSectionItems(items as any) }
+        : { ...existingLineItems, [sectionKey]: items }) as unknown as Record<string, unknown>;
 
       // Only update cost columns and line_items — do NOT touch selling_price
       // The selling_price is set by the estimate builder and must not be overwritten
@@ -585,8 +588,11 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
       } as any;
     });
 
-    setLineItems(calculatedItems);
-    saveLineItemsMutation.mutate({ items: calculatedItems, templateId });
+    // Applying a labor template replaces labor rows only; turnkey items stay.
+    const keptTurnkey = sectionType === 'labor' ? lineItems.filter((li: any) => li._section === 'turnkey') : [];
+    const nextItems = [...calculatedItems, ...keptTurnkey];
+    setLineItems(nextItems);
+    saveLineItemsMutation.mutate({ items: nextItems, templateId });
     toast.success(`${template.name} applied with ${calculatedItems.length} ${sectionType} items`);
   };
 
@@ -835,7 +841,12 @@ export const TemplateSectionSelector: React.FC<TemplateSectionSelectorProps> = (
               {lineItems.map((item) => (
                 <TableRow key={item.id} className="grid grid-cols-[1fr_1fr_auto] gap-x-3 gap-y-2 p-3 md:table-row md:p-0">
                   <TableCell className="col-span-2 p-0 md:p-4 md:table-cell font-medium align-top min-w-0">
-                    <div className="break-words md:truncate" title={item.item_name}>{item.item_name}</div>
+                    <div className="break-words md:truncate" title={item.item_name}>
+                      {item.item_name}
+                      {(item as any)._section === 'turnkey' && (
+                        <span className="ml-2 inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted-foreground">Turnkey</span>
+                      )}
+                    </div>
 
                     {sectionType === 'material' && matchSupplier && effectiveTenantId && (
                       <InlineSupplierMatch

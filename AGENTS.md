@@ -46,3 +46,4 @@
 - The no-sign-in customer portal (`/portal/:token` via `customer-portal-access`) returns only explicitly selected customer-facing columns and document types, tenant-filtered from the token; staff links are issued only after `caller_belongs_to_tenant` on the contact's company, and payment requests are capped at the sent-invoice balance, because the link is a bearer secret.
 
 - Cost-only estimate templates set `estimate_calculation_templates.exclude_overhead_profit`; their items load with `exclude_from_overhead=true`, reusing the existing pass-through pricing so no second overhead/profit path exists.
+- The project Labor tab shows and edits turnkey items alongside labor, saving them back to `line_items.turnkey` via `src/lib/estimates/laborSectionItems.ts`, because turnkey cost counts as labor in pricing.
