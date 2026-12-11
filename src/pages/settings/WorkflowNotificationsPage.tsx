@@ -140,7 +140,7 @@ function WorkflowSettings({ tenant }: { tenant: string }) {
             {settings.deliveries.map((d, i) => (
               <li key={i} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
                 <span>{d.audience} · {events[d.event as keyof typeof events] ?? d.event} · {channels[d.channel as keyof typeof channels] ?? d.channel}</span>
-                <span title={d.reason ?? undefined}>{d.state === 'queued' ? 'Email queued' : d.state}{d.reason ? ` · ${d.reason.replaceAll('_', ' ')}` : ''}</span>
+                <span title={d.reason ?? undefined}>{d.state === 'queued' ? 'Email queued' : d.state}{d.reason ? ` · ${d.reason.split('_').join( ' ')}` : ''}</span>
                 <time dateTime={d.created_at}>{new Date(d.created_at).toLocaleString()}</time>
               </li>
             ))}
